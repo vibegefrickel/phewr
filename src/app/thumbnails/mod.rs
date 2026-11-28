@@ -753,6 +753,17 @@ mod slot_tests {
         );
     }
 
+    /// A failed HEIC cell keeps its preview job: the embedded thumbnail shows again after a zoom.
+    #[cfg(feature = "heic")]
+    #[test]
+    fn failed_cell_keeps_its_preview() {
+        let mut app = app_with(&["a.heic"]);
+        app.thumb_jobs.failed.insert(0);
+        app.spawn_thumb_decode(0, Rect::new(0, 0, 10, 5));
+        assert!(app.thumb_jobs.previews.holds(&0), "the preview runs");
+        assert!(app.thumb_jobs.sharp.is_idle(), "no sharp decode");
+    }
+
     /// A panic in a job frees its slot and marks the cell as failed.
     #[test]
     fn panicking_job_frees_slot_and_fails_cell() {

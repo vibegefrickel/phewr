@@ -150,6 +150,23 @@ mod tests {
         assert!(app.needs_render);
     }
 
+    /// A slideshow hides the info pane, so a slide starts no read, also with the pane on.
+    #[test]
+    fn slideshow_reads_no_info() {
+        let dir = test_dir();
+        let mut app = app_with_files(dir.path(), &["a.png"]);
+        app.info_visible = true;
+        app.enter_fullscreen_at(0);
+        app.start_slideshow();
+        assert!(app.slideshow_fills_screen());
+        app.request_meta();
+        assert!(app.meta.info_in_flight.is_none());
+
+        app.stop_slideshow();
+        app.request_meta();
+        assert!(app.meta.info_in_flight.is_some(), "the pane shows again");
+    }
+
     /// `B` switches the frame for the session: with the info pane, the pictures go, and the grid
     /// draws again. Without it, the screen stays the same, and so do the pictures.
     #[test]

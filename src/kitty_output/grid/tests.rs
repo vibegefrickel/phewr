@@ -88,16 +88,16 @@ fn tiny_terminal_places_nothing_outside_the_grid() {
     let mut out = Vec::new();
     place_visible(&mut app, &mut out);
     let grid = app.gallery.grid_rect;
+    let moves = cursor_moves(&text(&out));
+    let mut outside = 0;
     for index in 0..6 {
         let thumb = app.gallery.thumb_rect(index);
         if grid.intersection(thumb) != thumb {
-            assert!(
-                !cursor_moves(&text(&out))
-                    .iter()
-                    .any(|at| thumb.contains(*at))
-            );
+            outside += 1;
+            assert!(!moves.iter().any(|at| thumb.contains(*at)), "cell {index}");
         }
     }
+    assert!(outside > 0, "the test needs a cell outside the grid");
 }
 
 #[test]

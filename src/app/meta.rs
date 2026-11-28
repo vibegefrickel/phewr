@@ -26,7 +26,7 @@ pub(crate) struct MetaState {
     cache: LruCache<PathBuf, FileMeta>,
     in_flight: Option<(PathBuf, Receiver<FileMeta>)>,
     /// The read of the info pane rows. `decode::dimensions` can start `sips`, so it never runs in a draw.
-    info_in_flight: Option<(PathBuf, Receiver<ImageInfo>)>,
+    pub(super) info_in_flight: Option<(PathBuf, Receiver<ImageInfo>)>,
     motion: MotionLookup,
     /// The probe of one motion. It is no part of `meta_pending`, so it holds back no other work.
     motion_probe: Option<(PathBuf, Receiver<Option<f64>>)>,
