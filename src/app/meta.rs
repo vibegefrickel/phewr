@@ -3,6 +3,7 @@
 
 use super::App;
 use crate::file_meta::{self, FileMeta};
+use crate::info::{self, ImageInfo};
 use lru::LruCache;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
@@ -24,6 +25,8 @@ pub(crate) struct MotionLookup {
 pub(crate) struct MetaState {
     cache: LruCache<PathBuf, FileMeta>,
     in_flight: Option<(PathBuf, Receiver<FileMeta>)>,
+    /// The read of the info pane rows. `decode::dimensions` can start `sips`, so it never runs in a draw.
+    info_in_flight: Option<(PathBuf, Receiver<ImageInfo>)>,
     motion: MotionLookup,
     /// The probe of one motion. It is no part of `meta_pending`, so it holds back no other work.
     motion_probe: Option<(PathBuf, Receiver<Option<f64>>)>,
@@ -36,6 +39,7 @@ impl Default for MetaState {
         Self {
             cache: LruCache::new(META_CACHE_ENTRIES),
             in_flight: None,
+            info_in_flight: None,
             motion_probe: None,
             probed: LruCache::new(META_CACHE_ENTRIES),
             motion: MotionLookup {
@@ -51,6 +55,7 @@ impl App {
     /// fast cursor moves start no threads.
     pub(crate) fn request_meta(&mut self) {
         self.request_motion_length();
+        self.request_info();
         if self.meta.in_flight.is_some() {
             return;
         }
@@ -78,6 +83,36 @@ impl App {
         // Without a thread, the status row shows no facts, and the next request tries again.
         if started.is_ok() {
             self.meta.in_flight = Some((path, receiver));
+        }
+    }
+
+    /// Start the read of the info rows if the pane shows and the cache lacks them. One read runs
+    /// at a time.
+    fn request_info(&mut self) {
+        // A slideshow hides the pane, so it needs no read.
+        if !self.info_visible || self.slideshow_fills_screen() || self.meta.info_in_flight.is_some()
+        {
+            return;
+        }
+        let Some(path) = self.view_file() else {
+            return;
+        };
+        if self.info_cache.contains(&path) {
+            return;
+        }
+        let (sender, receiver) = mpsc::channel();
+        let job = path.clone();
+        let started = thread::Builder::new()
+            .name("phewr-info".to_owned())
+            .spawn(move || {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the app drops the receiver only when it quits"
+                )]
+                let _ = sender.send(info::load(&job));
+            });
+        if started.is_ok() {
+            self.meta.info_in_flight = Some((path, receiver));
         }
     }
 
@@ -120,6 +155,7 @@ impl App {
 
     pub(crate) fn poll_meta(&mut self) {
         self.poll_motion_length();
+        self.poll_info();
         let Some((path, receiver)) = &self.meta.in_flight else {
             return;
         };
@@ -132,6 +168,22 @@ impl App {
             }
             Err(TryRecvError::Empty) => {}
             Err(TryRecvError::Disconnected) => self.meta.in_flight = None,
+        }
+    }
+
+    fn poll_info(&mut self) {
+        let Some((path, receiver)) = &self.meta.info_in_flight else {
+            return;
+        };
+        match receiver.try_recv() {
+            Ok(loaded) => {
+                let path = path.clone();
+                self.info_cache.put(path, loaded);
+                self.meta.info_in_flight = None;
+                self.needs_render = true;
+            }
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => self.meta.info_in_flight = None,
         }
     }
 
@@ -168,7 +220,7 @@ impl App {
     }
 
     pub(crate) const fn meta_pending(&self) -> bool {
-        self.meta.in_flight.is_some()
+        self.meta.in_flight.is_some() || self.meta.info_in_flight.is_some()
     }
 }
 

@@ -204,14 +204,9 @@ pub(crate) fn draw_pass<B: Backend<Error = io::Error>>(
     Ok(())
 }
 
-/// Draw the chrome and remember the fullscreen box for the gallery pre-decode.
+/// Draw the chrome. `ui::draw` remembers the fullscreen box for the gallery pre-decode.
 fn draw_ui(frame: &mut Frame<'_>, app: &mut App, state: &LoopState) {
     ui::draw(frame, app, state.status.as_deref());
-    app.fullscreen_box = fullscreen_box(frame.area(), app);
-}
-
-fn fullscreen_box(area: Rect, app: &App) -> Rect {
-    ui::panes(area, app).main
 }
 
 /// Take the results of the background work.
@@ -253,7 +248,10 @@ pub(crate) fn render_images(app: &mut App, pending_emits: &mut Vec<usize>) -> io
     if app.mode != ViewMode::Gallery {
         pending_emits.clear();
     }
-    let draws = app.needs_render && !app.images.is_empty();
+    // A folder change empties the list at once. The grid still draws, so the `d=A` wipe of the old
+    // pictures does not wait for the scan.
+    let wipes = app.mode == ViewMode::Gallery && app.graphics_storage_dirty;
+    let draws = app.needs_render && (!app.images.is_empty() || wipes);
     let chrome_again = match app.mode {
         ViewMode::Fullscreen if draws => {
             app.load_if_needed();

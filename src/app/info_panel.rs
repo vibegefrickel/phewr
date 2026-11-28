@@ -2,7 +2,7 @@
 //! cached EXIF data.
 
 use super::{App, ViewMode};
-use crate::info::{self, ImageInfo};
+use crate::info::ImageInfo;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -80,14 +80,10 @@ impl App {
         self.images.get(index).cloned()
     }
 
-    /// The metadata of `path`, read at the first use and kept for the session.
-    pub(crate) fn info_for(&mut self, path: &Path) -> ImageInfo {
-        if let Some(cached) = self.info_cache.get(path) {
-            return cached.clone();
-        }
-        let loaded = info::load(path);
-        self.info_cache.put(path.to_path_buf(), loaded.clone());
-        loaded
+    /// The cached metadata of `path`. A miss does no file I/O: `request_info` reads it on the
+    /// meta thread, and the poll marks the frame for a redraw.
+    pub(crate) fn info_for(&mut self, path: &Path) -> Option<ImageInfo> {
+        self.info_cache.get(path).cloned()
     }
 }
 
@@ -95,7 +91,9 @@ impl App {
 mod tests {
 
     use crate::app::ViewMode;
-    use crate::test_support::{app_with_files, fullscreen_app, gallery_app, test_dir, text};
+    use crate::test_support::{
+        app_with_files, fullscreen_app, gallery_app, test_dir, text, wait_until,
+    };
     use tuilibr::frame::Layout;
 
     use std::fs;
@@ -117,10 +115,39 @@ mod tests {
         assert_eq!(app.view_file(), Some(app.images[0].clone()));
 
         let path = app.images[0].clone();
-        let first = app.info_for(&path);
+        let first = read_info(&mut app, &path);
         fs::remove_file(&path).unwrap();
         // The cache answers: the removed file still has its first rows.
-        assert_eq!(app.info_for(&path).rows, first.rows);
+        assert_eq!(app.info_for(&path).unwrap().rows, first.rows);
+    }
+
+    /// Run the info read as the run loop does.
+    fn read_info(app: &mut crate::app::App, path: &std::path::Path) -> crate::info::ImageInfo {
+        app.info_visible = true;
+        app.request_meta();
+        wait_until(|| {
+            app.poll_meta();
+            app.request_meta();
+            !app.meta_pending()
+        });
+        app.info_for(path).unwrap()
+    }
+
+    /// A miss does no file I/O on the caller: a removed file stays a miss until the thread reads.
+    #[test]
+    fn info_for_miss_reads_on_the_meta_thread() {
+        let dir = test_dir();
+        let mut app = app_with_files(dir.path(), &["a.png"]);
+        let path = app.images[0].clone();
+        assert!(app.info_for(&path).is_none());
+        app.info_visible = true;
+        app.needs_render = false;
+        app.request_meta();
+        wait_until(|| {
+            app.poll_meta();
+            app.info_for(&path).is_some()
+        });
+        assert!(app.needs_render);
     }
 
     /// `B` switches the frame for the session: with the info pane, the pictures go, and the grid

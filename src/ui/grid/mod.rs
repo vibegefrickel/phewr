@@ -110,10 +110,6 @@ fn draw_cell_icon(
     Some(center.y + 1)
 }
 
-fn is_parent(app: &App, img_idx: usize) -> bool {
-    app.is_parent_entry(img_idx)
-}
-
 /// A folder icon with the name below it, or two dots for `..`. The name goes below the icon, inside
 /// the thumbnail area.
 fn draw_folder_cell(
@@ -125,7 +121,7 @@ fn draw_folder_cell(
     grid: &mut GridDraw<'_>,
 ) {
     let thumb = app.gallery.thumb_rect(vis_idx);
-    let icon = if is_parent(app, img_idx) {
+    let icon = if app.is_parent_entry(img_idx) {
         Icon::Parent
     } else {
         Icon::Folder

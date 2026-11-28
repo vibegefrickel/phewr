@@ -78,6 +78,28 @@ fn placements_follow_the_main_pane() {
     }
 }
 
+/// In a tiny terminal `thumb_rect` keeps its minimum size and reaches into the status row. The
+/// Kitty layer does not clip, so those cells place nothing.
+#[test]
+fn tiny_terminal_places_nothing_outside_the_grid() {
+    let mut app = thumbnail_app(6);
+    crate::test_support::draw_frame(&mut app, 80, 5);
+    app.graphics_storage_dirty = true;
+    let mut out = Vec::new();
+    place_visible(&mut app, &mut out);
+    let grid = app.gallery.grid_rect;
+    for index in 0..6 {
+        let thumb = app.gallery.thumb_rect(index);
+        if grid.intersection(thumb) != thumb {
+            assert!(
+                !cursor_moves(&text(&out))
+                    .iter()
+                    .any(|at| thumb.contains(*at))
+            );
+        }
+    }
+}
+
 #[test]
 fn transmits_once_then_places_by_id() {
     let mut app = thumbnail_app(3);

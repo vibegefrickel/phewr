@@ -25,7 +25,13 @@ pub(crate) fn load(path: &Path) -> ImageInfo {
             .map_or_default(|n| n.to_string_lossy().into_owned()),
     ));
     if let Some(parent) = path.parent() {
-        let folder = std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf());
+        // A relative `a.jpg` has the parent `""`, which cannot canonicalize.
+        let parent = if parent.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            parent
+        };
+        let folder = crate::scanner::canonicalize_or_self(parent);
         rows.push(("Folder".to_owned(), folder.display().to_string()));
     }
     if let Ok(metadata) = std::fs::metadata(path) {
@@ -183,6 +189,10 @@ fn gps_decimal(exif: &exif::Exif, tag: Tag, ref_tag: Tag, negative_ref: char) ->
     let minutes = parts[1].to_f64();
     let seconds = parts[2].to_f64();
     let mut decimal = degrees + minutes / 60.0 + seconds / 3600.0;
+    // A rational `0/0` gives NaN.
+    if !decimal.is_finite() {
+        return None;
+    }
     let reference = exif
         .get_field(ref_tag, In::PRIMARY)
         .map_or_default(|f| f.display_value().to_string());
@@ -561,6 +571,27 @@ mod tests {
             info.rows.iter().any(|(label, _)| label == "Dimensions"),
             "rows: {:?}",
             info.rows
+        );
+    }
+
+    #[test]
+    fn zero_over_zero_gps_shows_no_row() {
+        let rows = exif_rows_for(&[
+            rational(Tag::GPSLatitude, &[(0, 0), (0, 1), (0, 1)]),
+            ascii(Tag::GPSLatitudeRef, "N"),
+            rational(Tag::GPSLongitude, &[(13, 1), (24, 1), (0, 1)]),
+            ascii(Tag::GPSLongitudeRef, "E"),
+        ]);
+        assert_eq!(row(&rows, "GPS"), None);
+    }
+
+    #[test]
+    fn relative_name_has_a_folder_row() {
+        let info = load(Path::new("a.jpg"));
+        let folder = info.rows.iter().find(|(label, _)| label == "Folder");
+        assert!(
+            folder.is_some_and(|(_, value)| !value.is_empty()),
+            "{info:?}"
         );
     }
 }

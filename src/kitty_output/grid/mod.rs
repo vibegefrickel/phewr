@@ -113,6 +113,12 @@ fn grid_frame(
             frame.place(id, area);
             icon_cells.entry(id).or_insert(img_idx);
         }
+        // `thumb_rect` keeps a minimum size, and the Kitty layer does not clip: in a tiny terminal
+        // the box reaches into the status row.
+        let thumb = app.gallery.thumb_rect(vis_idx);
+        if app.gallery.grid_rect.intersection(thumb) != thumb {
+            continue;
+        }
         let still = app
             .thumb_cache
             .peek(&img_idx)

@@ -10,8 +10,6 @@ pub(crate) struct Styles {
     pub title: Style,
     /// The plain border of a marked file, and the selection count.
     pub marked: Style,
-    /// Errors.
-    pub error: Style,
     /// Counts, notes and the info pane labels.
     pub dim: Style,
     /// The slideshow badge on top of the picture. The background hides the picture below it.
@@ -29,7 +27,6 @@ pub(crate) const STYLES: Styles = Styles {
     text: Style::new().fg(Color::Reset),
     title: Style::new().fg(Color::Reset).add_modifier(Modifier::BOLD),
     marked: Style::new().fg(Color::Yellow),
-    error: tuilibr::frame::alert(),
     dim: tuilibr::frame::dim(),
     badge: Style::new().fg(Color::Black).bg(Color::Gray),
     badge_error: Style::new().fg(Color::Black).bg(Color::Red),

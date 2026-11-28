@@ -6,6 +6,7 @@ mod omnibox;
 mod status;
 
 use crate::app::{App, ViewMode};
+use crate::info::ImageInfo;
 use crate::styles::STYLES;
 use grid::draw_thumbnail_cells;
 use help::draw_help_popup;
@@ -48,6 +49,8 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, status: Option<&str>) -
     // Only the grid asks for icons.
     app.grid_icons.wanted.clear();
     let panes = panes(area, app);
+    // The gallery pre-decode fits to the main pane.
+    app.fullscreen_box = panes.main;
     draw_pane_lines(frame.buffer_mut(), app, area);
     match app.mode {
         ViewMode::Gallery => draw_gallery(frame, app, panes),
@@ -189,7 +192,14 @@ fn draw_info_panel(frame: &mut Frame<'_>, app: &mut App, inner: Rect) {
         );
         return;
     };
-    let info = app.info_for(&path);
+    // Until the meta thread answers, the pane shows the name row.
+    let info = app.info_for(&path).unwrap_or_else(|| ImageInfo {
+        rows: vec![(
+            "Name".to_owned(),
+            path.file_name()
+                .map_or_default(|name| name.to_string_lossy().into_owned()),
+        )],
+    });
 
     let label_width = info
         .rows
@@ -479,12 +489,23 @@ mod tests {
         );
     }
 
+    /// Wait for the meta thread to read the info rows, as the run loop does.
+    fn load_info(app: &mut App) {
+        app.request_meta();
+        crate::test_support::wait_until(|| {
+            app.poll_meta();
+            app.request_meta();
+            !app.meta_pending()
+        });
+    }
+
     /// The info pane is the dim left pane in its box, the grid has the focus.
     #[test]
     fn info_panel_lists_file_rows() {
         let mut app = app_with(&["a.jpg"]);
         app.pane_layout = Layout::Maximal;
         app.info_visible = true;
+        load_info(&mut app);
         let screen = render(&mut app, None, 120, 30);
         assert_shows(&screen, "\u{256d}\u{2500} Info ");
         assert_hides(&screen, "i: close");
@@ -542,6 +563,7 @@ mod tests {
         assert_eq!(app.gallery.grid_rect, Rect::new(0, 0, 100, 18));
 
         app.info_visible = true;
+        load_info(&mut app);
         let screen = render(&mut app, None, 100, 20);
         assert!(screen.starts_with("\u{256d}\u{2500} Info "), "{screen}");
         assert_shows(&screen, "\u{256d}\u{2500} ~/photos/summer ");
@@ -613,6 +635,7 @@ mod tests {
         let mut app = app_with(&["orientation-6.png"]);
         app.images = vec![crate::test_support::module_fixture("png/orientation-6.png")];
         app.info_visible = true;
+        load_info(&mut app);
         let screen = render(&mut app, None, 120, 30);
         assert_shows(&screen, "File");
         assert_shows(&screen, "EXIF");

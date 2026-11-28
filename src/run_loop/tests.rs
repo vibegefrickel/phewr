@@ -28,6 +28,20 @@ fn leftover_emits_need_no_wait() {
     );
 }
 
+/// A folder change empties the list. The `d=A` wipe of the old pictures must not wait for the scan.
+#[test]
+fn empty_list_still_wipes_the_old_pictures() {
+    let mut app = gallery_app(1);
+    app.images.clear();
+    app.filenames.clear();
+    app.gallery.filtered_indices.clear();
+    app.mark_dirty();
+    let mut pending = Vec::new();
+    super::render_images(&mut app, &mut pending).unwrap();
+    assert!(crate::test_support::text(&app.graphics_out.take_bytes()).contains("a=d"));
+    assert!(!app.graphics_storage_dirty);
+}
+
 #[test]
 fn fullscreen_emit_waits_idle() {
     let mut app = app_with(&["a.png"]);
