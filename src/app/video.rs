@@ -9,18 +9,25 @@ use std::sync::mpsc;
 /// An mpv window that phewr follows: its file and the receiver of its exit code.
 #[cfg(feature = "video")]
 pub(super) struct VideoWindow {
-    index: usize,
+    /// The list entry of the window. A path and not an index, because a folder switch or the sort
+    /// at the end of a scan moves the indexes.
+    path: PathBuf,
+    /// The file that mpv plays: the motion of a Live Photo, else `path`.
+    played: PathBuf,
     exit: mpsc::Receiver<Option<i32>>,
     /// True when a slideshow plays the video once and waits for the window.
     holds_slideshow: bool,
 }
 
-/// The exit code and the file of a followed mpv window, for the status note.
+/// The exit code and the files of a followed mpv window, for the status note.
 #[cfg(feature = "video")]
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct WindowExit {
     pub(crate) code: Option<i32>,
+    /// The list entry, for the note at the end of the list.
     pub(crate) path: PathBuf,
+    /// The file that mpv played, for the note of a failed playback.
+    pub(crate) played: PathBuf,
 }
 
 impl App {
@@ -152,7 +159,7 @@ impl App {
         if !window.holds_slideshow {
             return false;
         }
-        if window.index != self.current {
+        if !self.shows_file(&window.path) {
             self.video_window = None;
             return false;
         }
@@ -169,7 +176,8 @@ impl App {
         holds_slideshow: bool,
     ) {
         self.video_window = Some(VideoWindow {
-            index: self.current,
+            path: self.current_path().to_path_buf(),
+            played: self.video_path().to_path_buf(),
             exit,
             holds_slideshow,
         });
@@ -185,7 +193,7 @@ impl App {
     /// The end of a slideshow clip moves the slideshow on. Each other exit pauses the slideshow
     /// in the player view, and stops it in the grid. A step of `h` or `l` opens the neighbor
     /// video in a new window. The exit counts only while phewr shows the file of the window
-    /// without an overlay.
+    /// without an overlay. Else a slideshow window pauses the slideshow, or stops it in the grid.
     #[cfg(feature = "video")]
     pub(crate) fn poll_video_window(&mut self) -> Option<WindowExit> {
         let window = self.video_window.as_ref()?;
@@ -195,11 +203,15 @@ impl App {
             Err(mpsc::TryRecvError::Disconnected) => None,
         };
         let window = self.video_window.take()?;
-        if !self.follows_window(window.index) {
+        if !self.follows_window(&window.path) {
+            // The dropped exit must not leave the slideshow to wait for a window that is gone.
+            if window.holds_slideshow {
+                self.hold_slideshow_after_window();
+            }
             return None;
         }
-        let path = self.images[window.index].clone();
-        if window.holds_slideshow && crate::mpv::reached_the_end(code) {
+        // mpv in `Playback::Once` exits with 0 at the end of the file.
+        if window.holds_slideshow && code == Some(0) {
             // A paused slideshow stays on the clip, and the player loops it.
             if self.slideshow_advancing() {
                 self.slideshow_step();
@@ -213,16 +225,25 @@ impl App {
                 self.request_video_window_from_player();
             }
         }
-        Some(WindowExit { code, path })
+        Some(WindowExit {
+            code,
+            path: window.path,
+            played: window.played,
+        })
     }
 
-    /// True while phewr shows the file `index` of an mpv window and no overlay takes the keys.
+    /// True while phewr shows the file `path` of an mpv window and no overlay takes the keys.
     #[cfg(feature = "video")]
-    const fn follows_window(&self, index: usize) -> bool {
-        index == self.current
-            && index < self.images.len()
-            && !self.help_visible
-            && !self.gallery.search_active
+    fn follows_window(&self, path: &Path) -> bool {
+        self.shows_file(path) && !self.help_visible && !self.gallery.search_active
+    }
+
+    /// True when `current` is the list entry `path`.
+    #[cfg(feature = "video")]
+    fn shows_file(&self, path: &Path) -> bool {
+        self.images
+            .get(self.current)
+            .is_some_and(|current| current == path)
     }
 
     /// Step to the neighbor after `l` or `h` in mpv. `false` at the end of the list.

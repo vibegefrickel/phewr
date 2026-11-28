@@ -199,6 +199,24 @@ fn p_in_gallery_opens_motion() {
 }
 
 #[test]
+fn failed_window_names_the_motion() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = grid_on_still(dir.path(), LIVE_ID);
+    let mut state = terminal(&fake_decoder(clip_info()));
+    let (_log, mut runner) = fake_runner();
+    char_key(&mut app, 'p');
+    play_videos(&mut app, &mut state, &mut runner);
+
+    runner.window.take().unwrap().send(Some(2)).unwrap();
+    super::super::poll_mpv_window(&mut app, &mut state);
+
+    assert_eq!(
+        state.status.as_deref(),
+        Some("mpv could not play IMG_0001.MOV (exit code 2)")
+    );
+}
+
+#[test]
 fn live_without_any_player_shows_still() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = grid_on_still(dir.path(), LIVE_ID);

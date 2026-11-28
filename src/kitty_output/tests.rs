@@ -396,7 +396,10 @@ fn slideshow_frame_below_badge() {
     let mut before = Vec::new();
     super::render_video_frame_to(&app, &mut before, false).unwrap();
 
+    // The start of a slideshow drops a looping player. The frame of the old player stays.
+    let player = app.video.take();
     app.start_slideshow();
+    app.video = player;
     let mut during = Vec::new();
     super::render_video_frame_to(&app, &mut during, false).unwrap();
 

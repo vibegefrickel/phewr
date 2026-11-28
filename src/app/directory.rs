@@ -33,6 +33,11 @@ impl App {
         self.scan_complete = false;
         self.selection.clear();
         self.slideshow = None;
+        // The window of the old folder must not step in the new list.
+        #[cfg(feature = "video")]
+        {
+            self.video_window = None;
+        }
         self.reset_zoom_and_source();
 
         self.gallery.search_active = false;

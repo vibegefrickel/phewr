@@ -678,3 +678,25 @@ fn animation_without_player_shows_grid() {
     );
     assert_eq!(app.gallery.cursor, 1);
 }
+
+#[test]
+fn autostart_drops_looping_player() {
+    let mut app = video_app();
+    let mut state = terminal_state();
+    let (_log, mut runner) = fake_runner();
+    play_videos(&mut app, &mut state, &mut runner);
+    assert!(
+        app.video.as_ref().unwrap().loops(),
+        "Enter before the scan end loops"
+    );
+
+    app.slideshow_autostart = true;
+    app.scan_complete = true;
+    app.maybe_autostart_slideshow();
+    assert!(app.slideshow_advancing());
+    play_videos(&mut app, &mut state, &mut runner);
+    assert!(
+        !app.video.as_ref().unwrap().loops(),
+        "the slideshow plays the clip one time"
+    );
+}

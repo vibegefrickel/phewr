@@ -8,7 +8,7 @@ use crate::run_loop::LoopState;
 /// exit leaves no note.
 pub(crate) fn poll_mpv_window(app: &mut App, state: &mut LoopState) {
     if let Some(exit) = app.poll_video_window() {
-        state.status = mpv_note(app, exit.code, &exit.path);
+        state.status = mpv_note(app, &exit);
     }
 }
 
@@ -19,13 +19,14 @@ mod tests {
     use crate::config::VideoPlayer;
     use crate::mpv;
     use crate::run_loop::LoopState;
-    use crate::test_support::char_key;
     use crate::test_support::video::{
         FakeDecoder, FakeRunner, clip_info, fake_decoder, fake_runner, fullscreen_app_on_video,
         gallery_app_on_video, last_start, slideshow_video_app, state_with, video_app, window_state,
     };
+    use crate::test_support::{char_key, overdue};
     use crate::video_handoff::play_videos;
     use std::rc::Rc;
+    use std::time::Duration;
 
     /// A slideshow in the terminal player that opened its video in the mpv window with `p`.
     fn slideshow_in_window() -> (App, LoopState, Rc<FakeDecoder>, FakeRunner) {
@@ -234,6 +235,62 @@ mod tests {
         app.slideshow_tick();
 
         assert!(app.slideshow_advancing(), "the late quit does not count");
+    }
+
+    #[test]
+    fn dropped_exit_releases_slideshow() {
+        let mut app = slideshow_video_app();
+        let mut state = window_state();
+        let (_log, mut runner) = fake_runner();
+        play_videos(&mut app, &mut state, &mut runner);
+        assert_eq!(app.mode, ViewMode::Gallery);
+        app.help_visible = true;
+        app.slideshow.as_mut().unwrap().next_at = overdue();
+
+        runner.window.take().unwrap().send(Some(0)).unwrap();
+        poll_mpv_window(&mut app, &mut state);
+
+        assert_ne!(
+            app.slideshow_timeout(),
+            Some(Duration::ZERO),
+            "no busy loop"
+        );
+        assert!(!app.slideshow_running(), "the grid has no slideshow");
+    }
+
+    #[test]
+    fn folder_switch_forgets_window() {
+        let mut app = gallery_app_on_video(&["clip.mp4", "next.mov"], 0);
+        let mut state = window_state();
+        let (_log, mut runner) = fake_runner();
+        play_videos(&mut app, &mut state, &mut runner);
+        assert!(app.watches_video_window());
+
+        let dir = tempfile::tempdir().unwrap();
+        app.switch_to_dir(dir.path());
+        assert!(!app.watches_video_window());
+    }
+
+    #[test]
+    fn sorted_list_does_not_misdirect_window() {
+        let mut app = gallery_app_on_video(&["clip.mp4", "next.mov", "b.jpg"], 0);
+        let mut state = window_state();
+        let (_log, mut runner) = fake_runner();
+        play_videos(&mut app, &mut state, &mut runner);
+
+        // The sort at the end of a scan puts another file at the index of the window.
+        app.images.swap(0, 2);
+        app.filenames.swap(0, 2);
+        runner
+            .window
+            .take()
+            .unwrap()
+            .send(Some(mpv::NEXT_FILE))
+            .unwrap();
+        poll_mpv_window(&mut app, &mut state);
+
+        assert_eq!(app.current, 0, "no step from another file");
+        assert_eq!(app.mode, ViewMode::Gallery);
     }
 
     #[test]

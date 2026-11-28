@@ -44,6 +44,8 @@ use tuilibr::pictures::kitty::screen::Screen;
 use tuilibr::pictures::kitty::{GraphicsOutput, KittyBackend};
 #[cfg(feature = "video")]
 use video::VideoWindow;
+#[cfg(feature = "video")]
+pub(crate) use video::WindowExit;
 
 const INFO_CACHE_CAPACITY: NonZeroUsize = NonZeroUsize::new(64).unwrap();
 
@@ -216,6 +218,16 @@ impl App {
             usize::from(config::MAX_VISIBLE_ROWS),
         );
         gallery.set_cell_shape(tuilibr::pictures::shape::DEFAULT_IMAGE_ASPECT, cell_px);
+        #[expect(
+            clippy::manual_clamp,
+            reason = "clamp keeps a NaN, and Duration::from_secs_f64 panics on NaN and on a huge value"
+        )]
+        let slideshow_interval = Duration::from_secs_f64(
+            config
+                .slideshow_interval
+                .max(slideshow::MIN_SLIDESHOW_INTERVAL)
+                .min(slideshow::MAX_SLIDESHOW_INTERVAL),
+        );
         Self {
             images: Vec::new(),
             filenames: Vec::new(),
@@ -231,7 +243,7 @@ impl App {
             state_writer: config::StateWriter::default(),
             disk_cache_dir,
             slideshow: None,
-            slideshow_interval: Duration::from_secs_f64(config.slideshow_interval),
+            slideshow_interval,
             slideshow_loop: config.slideshow_loop,
             slideshow_autostart: false,
             gallery,

@@ -74,11 +74,6 @@ pub(crate) fn socket_for_window(cache_dir: &Path) -> Option<PathBuf> {
         .or_else(|| socket_path(&std::env::temp_dir().join("phewr"), process, window))
 }
 
-/// True when mpv in [`Playback::Once`] played the file to its end.
-pub(crate) fn reached_the_end(code: Option<i32>) -> bool {
-    code == Some(0)
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Step {
     Next,
@@ -208,10 +203,14 @@ impl Runner for SystemRunner {
         args: &[OsString],
         socket: Option<&Path>,
     ) -> io::Result<mpsc::Receiver<Option<i32>>> {
-        let socket = socket.map(Path::to_path_buf);
-        if let Some(socket) = &socket {
-            prepare_socket(socket)?;
-        }
+        // A socket that phewr cannot prepare drops its argument: the window plays without the
+        // end reason.
+        let socket = socket
+            .filter(|socket| prepare_socket(socket).is_ok())
+            .map(Path::to_path_buf);
+        let args = args.iter().filter(|arg| {
+            socket.is_some() || !arg.as_encoded_bytes().starts_with(SOCKET_OPTION.as_bytes())
+        });
         // A process group of its own keeps the job control signals of the terminal away.
         let mut child = Command::new(program)
             .args(args)
@@ -357,17 +356,8 @@ mod tests {
         for other in [Some(0), Some(USER_QUIT), Some(2), None] {
             assert_eq!(step(other), None);
         }
-        assert!(!reached_the_end(Some(NEXT_FILE)));
         assert_eq!(exit_note(Some(NEXT_FILE), Path::new("a.mp4")), None);
         assert_eq!(exit_note(Some(PREVIOUS_FILE), Path::new("a.mp4")), None);
-    }
-
-    #[test]
-    fn only_zero_is_file_end() {
-        assert!(reached_the_end(Some(0)));
-        assert!(!reached_the_end(Some(USER_QUIT)));
-        assert!(!reached_the_end(Some(2)));
-        assert!(!reached_the_end(None));
     }
 
     #[test]
@@ -529,6 +519,22 @@ mod tests {
     fn runner_keeps_eof_code() {
         let eof = "{\"event\":\"end-file\",\"reason\":\"eof\"}\n";
         assert_eq!(run_shell_with_socket(eof), (Some(0), false));
+    }
+
+    #[test]
+    fn unusable_socket_starts_without_ipc() {
+        let script = "case \"$*\" in *--input-ipc-server*) exit 7 ;; esac";
+        let socket = Path::new("/dev/null/phewr/m.sock");
+        let args = [
+            OsString::from("-c"),
+            OsString::from(script),
+            OsString::from("sh"),
+            OsString::from(format!("{SOCKET_OPTION}{}", socket.display())),
+        ];
+        let exit = SystemRunner
+            .spawn(Path::new("/bin/sh"), &args, Some(socket))
+            .unwrap();
+        assert_eq!(exit.recv_timeout(Duration::from_secs(10)), Ok(Some(0)));
     }
 
     #[test]

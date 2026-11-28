@@ -3,7 +3,7 @@
 mod prestart;
 mod window;
 
-use crate::app::{App, ViewMode};
+use crate::app::{App, ViewMode, WindowExit};
 use crate::config::{Config, VideoPlayer};
 use crate::mpv;
 use crate::player::Player;
@@ -203,11 +203,12 @@ fn open_window(
         socket.as_deref(),
     ) {
         Ok(exit) => {
+            // The watch comes first: the still behind the window forgets the motion that mpv plays.
+            app.watch_video_window(exit, once);
             leave_for_window(app, keep_player);
             if !once && app.mode != ViewMode::Video {
                 app.stop_slideshow();
             }
-            app.watch_video_window(exit, once);
             state.status = Some(if once {
                 format!("{prefix}{name} plays in an mpv window, the slideshow waits for its end")
             } else {
@@ -241,10 +242,11 @@ fn leave_without_window(app: &mut App, keep_player: bool) {
     }
 }
 
-/// A failed playback, or a step past the list end.
-fn mpv_note(app: &App, code: Option<i32>, path: &Path) -> Option<String> {
-    let Some(step) = mpv::step(code) else {
-        return mpv::exit_note(code, path);
+/// A failed playback of the played file, or a step past the list end.
+fn mpv_note(app: &App, exit: &WindowExit) -> Option<String> {
+    let path = &exit.path;
+    let Some(step) = mpv::step(exit.code) else {
+        return mpv::exit_note(exit.code, &exit.played);
     };
     // A step that moved nothing hit an end of the list.
     (app.current_path() == path).then(|| {

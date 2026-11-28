@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 /// The step of `[` and `]`.
 const SLIDESHOW_INTERVAL_STEP: f64 = 0.5;
-const MIN_SLIDESHOW_INTERVAL: f64 = 0.5;
-const MAX_SLIDESHOW_INTERVAL: f64 = 600.0;
+pub(super) const MIN_SLIDESHOW_INTERVAL: f64 = 0.5;
+pub(super) const MAX_SLIDESHOW_INTERVAL: f64 = 600.0;
 
 pub(crate) struct Slideshow {
     pub(crate) interval: Duration,
@@ -55,6 +55,9 @@ impl App {
         if self.mode == ViewMode::Video && self.slideshow_shows_still(self.current) {
             self.jump_to(self.current);
         }
+        // A looping player plays its clip one time from the start, then the slideshow moves on.
+        #[cfg(feature = "video")]
+        self.replay_after_toggle();
         self.needs_render = true;
     }
 
@@ -136,13 +139,19 @@ impl App {
         if self.slideshow_video_holds() || self.slideshow_starts_motion() {
             return;
         }
+        // The grid has no slideshow. Its clock would wake the run loop at once, again and again.
+        if self.mode == ViewMode::Gallery {
+            self.stop_slideshow();
+            return;
+        }
         let Some(show) = self.slideshow.as_ref() else {
             return;
         };
         if self.mode != ViewMode::Fullscreen || Instant::now() < show.next_at {
             return;
         }
-        if self.loaded.is_none() && !self.fullscreen_on_video() {
+        // A failed decode moves on like a shown image.
+        if self.loaded.is_none() && self.error.is_none() && !self.fullscreen_on_video() {
             // Look again soon and do not skip the slide.
             self.slideshow_check_again_soon();
             return;
@@ -308,6 +317,43 @@ mod tests {
     }
 
     #[test]
+    fn broken_image_does_not_block_the_slideshow() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = crate::test_support::app_with_files(dir.path(), &["a.png", "b.png"]);
+        std::fs::write(&app.images[0], b"not a jpeg").unwrap();
+        app.image_rect = ratatui::layout::Rect::new(0, 0, 4, 4);
+        app.enter_fullscreen_selected();
+        app.load_if_needed();
+        crate::test_support::wait_until(|| app.poll_fullscreen() || app.error.is_some());
+        assert!(app.loaded.is_none() && app.error.is_some());
+
+        app.start_slideshow();
+        app.slideshow.as_mut().unwrap().next_at = overdue();
+        app.slideshow_tick();
+        assert_eq!(app.current, 1, "the failed decode moves on");
+    }
+
+    #[test]
+    fn config_interval_is_clamped() {
+        use super::{App, MAX_SLIDESHOW_INTERVAL, MIN_SLIDESHOW_INTERVAL};
+        use crate::config::Config;
+        use crate::image_list::SharedImageList;
+
+        for (interval, expected) in [
+            (1e20, MAX_SLIDESHOW_INTERVAL),
+            (0.001, MIN_SLIDESHOW_INTERVAL),
+            (f64::NAN, MIN_SLIDESHOW_INTERVAL),
+        ] {
+            let config = Config {
+                slideshow_interval: interval,
+                ..Config::default()
+            };
+            let app = App::new_with_config((8, 16), SharedImageList::new(), &config);
+            assert_eq!(app.slideshow_interval.as_secs_f64(), expected, "{interval}");
+        }
+    }
+
+    #[test]
     fn interval_adjusts_in_steps_and_clamps() {
         use super::App;
         use crate::image_list::SharedImageList;
@@ -373,8 +419,11 @@ mod tests {
         app.slideshow.as_mut().unwrap().next_at = overdue();
         app.slideshow_tick();
         assert_eq!(app.current, 0, "the gallery does not advance");
+        assert!(!app.slideshow_running(), "the grid stops the slideshow");
+        assert_eq!(app.slideshow_timeout(), None);
 
         app.mode = ViewMode::Fullscreen;
+        app.start_slideshow();
         app.slideshow_toggle_pause();
         app.slideshow.as_mut().unwrap().next_at = overdue();
         app.slideshow_tick();
