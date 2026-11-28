@@ -7,14 +7,14 @@ impl App {
     pub(crate) fn thumb_zoom_in(&mut self) {
         if self.gallery.thumb_zoom_in() {
             self.remember_grid_zoom();
-            self.after_grid_zoom_change();
+            self.mark_dirty();
         }
     }
 
     pub(crate) fn thumb_zoom_out(&mut self) {
         if self.gallery.thumb_zoom_out() {
             self.remember_grid_zoom();
-            self.after_grid_zoom_change();
+            self.mark_dirty();
         }
     }
 
@@ -25,7 +25,7 @@ impl App {
                 .send(&self.state_file, config::StateChange::ClearFolder(dir));
         }
         if self.gallery.reset_zoom() {
-            self.after_grid_zoom_change();
+            self.mark_dirty();
         }
     }
 
@@ -48,10 +48,6 @@ impl App {
             rows,
         };
         self.state_writer.send(&self.state_file, change);
-    }
-
-    fn after_grid_zoom_change(&mut self) {
-        self.mark_dirty();
     }
 }
 

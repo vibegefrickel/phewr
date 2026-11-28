@@ -428,3 +428,27 @@ fn cancelled_thread_decodes_nothing() {
     prefetch(&request, &Control::default());
     assert_eq!(cache_files(&tree.temp), 5);
 }
+
+#[test]
+fn restarts_at_another_size() {
+    let mut tree = Tree::new();
+    let app = &mut tree.app;
+    let a = tree.root.join("a");
+    let start = Instant::now();
+    app.tick_folder_prefetch(start);
+    app.tick_folder_prefetch(start + FOLDER_PREFETCH_DELAY);
+    finish(app, &a, start + FOLDER_PREFETCH_DELAY);
+
+    // The folder is done for this size, so a rest at the same size starts nothing.
+    let same = start + Duration::from_secs(1);
+    app.tick_folder_prefetch(same);
+    app.tick_folder_prefetch(same + FOLDER_PREFETCH_DELAY);
+    assert_eq!(app.folder_prefetch_running(), None);
+
+    // A zoom or a resize changes the target size: the old result does not fit.
+    app.cell_px.0 += 2;
+    let other = start + Duration::from_secs(2);
+    app.tick_folder_prefetch(other);
+    app.tick_folder_prefetch(other + FOLDER_PREFETCH_DELAY);
+    assert_eq!(app.folder_prefetch_running(), Some(a.as_path()));
+}

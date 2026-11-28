@@ -464,3 +464,14 @@ fn bench_live_pairs_scan() {
         off.0, off.1, on.0, on.1
     );
 }
+
+/// A relative file argument becomes absolute, so ffmpeg never reads `clip:1.mp4` as a protocol.
+#[test]
+fn file_arguments_become_absolute() {
+    let file = PathBuf::from("clip:1.png");
+    let list = SharedImageList::new();
+    super::scan_paths(vec![file.clone()], &list);
+    let batch = list.batch_since(0);
+    assert_eq!(batch.paths, [std::env::current_dir().unwrap().join(&file)]);
+    assert_eq!(batch.filenames, ["clip:1.png"]);
+}

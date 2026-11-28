@@ -87,6 +87,8 @@ pub(super) struct ThumbnailJobs {
     pub(super) cache_reads: JobSlots,
     /// The cells whose cache read missed in this generation. They read again after their decode.
     cache_misses: HashSet<usize>,
+    /// The cells whose sharp decode failed in this folder. They do not decode again.
+    pub(super) failed: HashSet<usize>,
     /// The file stamp of each flag in `App::animated`. An unchanged file skips the header read.
     flag_stamps: HashMap<PathBuf, FileStamp>,
     generation: u32,
@@ -102,6 +104,7 @@ impl ThumbnailJobs {
             previews: JobSlots::new(MAX_PREVIEW_JOBS),
             cache_reads: JobSlots::new(MAX_CACHE_READS),
             cache_misses: HashSet::new(),
+            failed: HashSet::new(),
             flag_stamps: HashMap::new(),
             generation: 0,
         }
@@ -154,8 +157,14 @@ impl App {
                 ThumbImage::Sharp(picture) => self.store_thumbnail(result.index, picture, true),
                 ThumbImage::Preview(picture) => self.store_thumbnail(result.index, picture, false),
                 ThumbImage::Miss => {
-                    if result.phase == ThumbPhase::CacheRead {
-                        self.thumb_jobs.cache_misses.insert(result.index);
+                    match result.phase {
+                        ThumbPhase::CacheRead => {
+                            self.thumb_jobs.cache_misses.insert(result.index);
+                        }
+                        ThumbPhase::Sharp => {
+                            self.thumb_jobs.failed.insert(result.index);
+                        }
+                        ThumbPhase::Preview => {}
                     }
                     false
                 }
@@ -258,6 +267,8 @@ impl App {
 
     /// Keep the sharp thumbnails for the way back. Call it before the switch drops the list.
     pub(crate) fn park_thumbnails(&mut self) {
+        // The indices belong to the old list.
+        self.thumb_jobs.failed.clear();
         let key = self.park_key();
         self.thumb_cache.park(&self.images, key);
     }
@@ -329,6 +340,10 @@ impl App {
                 self.thumb_jobs.previews.waiting.push(job);
             }
         }
+        // A failed cell keeps its preview job, but its sharp decode does not run again.
+        if self.thumb_jobs.failed.contains(&index) {
+            return;
+        }
         if self.waiting_job_holds(&job) || !self.thumb_jobs.sharp.has_free_slot() {
             self.thumb_jobs.sharp.waiting.push(job);
             self.read_cache_ahead(job);
@@ -378,42 +393,58 @@ impl App {
         // A Live Photo still carries the play triangle like a video, also without the loops.
         let live = self.is_live(job.key);
         spawn_job(phase, move || {
-            let entry = LazyEntry::new(&cache_dir, &path, target);
-            let (image, sharp) = match phase {
-                ThumbPhase::CacheRead => (entry.load(), true),
-                ThumbPhase::Preview => preview_or_cached(&path, target, &entry, !missed),
-                ThumbPhase::Sharp if missed => {
-                    (decode_into_cache(&cache_dir, &path, target, &entry), true)
-                }
-                ThumbPhase::Sharp => (sharp_thumbnail(&cache_dir, &path, target, &entry), true),
-            };
-            // A missed cache read leaves the header read to the decode job.
-            let animated = if phase == ThumbPhase::CacheRead && image.is_none() {
-                None
-            } else {
-                animation_flag(&path, &entry, known)
-            };
-            // The disk cache keeps the still without the stamp.
-            let playable = live || is_playable(&path, animated.map(|flag| flag.animated));
-            let picture = image.map(|mut image| {
-                if playable {
-                    crate::icons::stamp_play(&mut image);
-                }
-                pad_for_grid(image, target, cell_px, sharp)
-            });
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "a closed receiver means that nobody waits for the result"
-            )]
-            let _ = tx.send(ThumbResult {
-                generation,
-                index: job.key,
-                phase,
-                image: ThumbImage::of(picture, sharp),
-                animated,
+            run_job(&tx, generation, job.key, phase, || {
+                let entry = LazyEntry::new(&cache_dir, &path, target);
+                let (image, sharp) = match phase {
+                    ThumbPhase::CacheRead => (entry.load(), true),
+                    ThumbPhase::Preview => preview_or_cached(&path, target, &entry, !missed),
+                    ThumbPhase::Sharp if missed => {
+                        (decode_into_cache(&cache_dir, &path, target, &entry), true)
+                    }
+                    ThumbPhase::Sharp => (sharp_thumbnail(&cache_dir, &path, target, &entry), true),
+                };
+                // A missed cache read leaves the header read to the decode job.
+                let animated = if phase == ThumbPhase::CacheRead && image.is_none() {
+                    None
+                } else {
+                    animation_flag(&path, &entry, known)
+                };
+                // The disk cache keeps the still without the stamp.
+                let playable = live || is_playable(&path, animated.map(|flag| flag.animated));
+                let picture = image.map(|mut image| {
+                    if playable {
+                        crate::icons::stamp_play(&mut image);
+                    }
+                    pad_for_grid(image, target, cell_px, sharp)
+                });
+                (ThumbImage::of(picture, sharp), animated)
             });
         });
     }
+}
+
+/// A panic in the decode sends a `Miss`: the slot comes free, and a sharp phase marks the cell
+/// as failed.
+fn run_job(
+    tx: &mpsc::Sender<ThumbResult>,
+    generation: u32,
+    index: usize,
+    phase: ThumbPhase,
+    work: impl FnOnce() -> (ThumbImage, Option<AnimationFlag>),
+) {
+    let (image, animated) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
+        .unwrap_or((ThumbImage::Miss, None));
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "a closed receiver means that nobody waits for the result"
+    )]
+    let _ = tx.send(ThumbResult {
+        generation,
+        index,
+        phase,
+        image,
+        animated,
+    });
 }
 
 #[cfg(test)]
@@ -693,6 +724,51 @@ mod slot_tests {
             app.thumb_jobs.sharp.running.contains(&0),
             "the new job runs"
         );
+    }
+
+    /// A failed sharp decode must not start again at the next grid pass.
+    #[test]
+    fn failed_sharp_decode_does_not_spawn_again() {
+        let mut app = app_with(&["a.png"]);
+        app.thumb_jobs.sharp.running.insert(0);
+        app.thumb_jobs
+            .tx
+            .send(ThumbResult {
+                generation: app.thumb_jobs.generation,
+                index: 0,
+                phase: ThumbPhase::Sharp,
+                image: ThumbImage::Miss,
+                animated: None,
+            })
+            .unwrap();
+        assert!(app.poll_thumbnails().is_empty());
+        app.mark_dirty();
+        app.spawn_thumb_decode(0, Rect::new(0, 0, 10, 5));
+        assert!(app.thumb_jobs.sharp.is_idle(), "no second decode");
+        app.park_thumbnails();
+        app.spawn_thumb_decode(0, Rect::new(0, 0, 10, 5));
+        assert!(
+            !app.thumb_jobs.sharp.is_idle(),
+            "a folder switch allows a new try"
+        );
+    }
+
+    /// A panic in a job frees its slot and marks the cell as failed.
+    #[test]
+    fn panicking_job_frees_slot_and_fails_cell() {
+        let mut app = app_with(&["a.png"]);
+        app.thumb_jobs.sharp.running.insert(0);
+        super::run_job(
+            &app.thumb_jobs.tx.clone(),
+            app.thumb_jobs.generation,
+            0,
+            ThumbPhase::Sharp,
+            || panic!("decoder bug"),
+        );
+        assert!(app.poll_thumbnails().is_empty());
+        assert!(app.thumb_jobs.sharp.is_idle(), "the slot is free");
+        app.spawn_thumb_decode(0, Rect::new(0, 0, 10, 5));
+        assert!(app.thumb_jobs.sharp.is_idle(), "no second decode");
     }
 
     #[test]

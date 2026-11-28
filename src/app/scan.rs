@@ -106,6 +106,8 @@ impl App {
             self.folder_count,
         );
         self.known_len = self.images.len();
+        // The failed indices belong to the old order.
+        self.thumb_jobs.failed.clear();
         self.mark_dirty();
     }
 
@@ -174,6 +176,22 @@ mod tests {
     use tuilibr::text_field::TextField;
 
     use crate::image_list::SharedImageList;
+
+    #[test]
+    fn sort_forgets_failed_thumbnails() {
+        let list = SharedImageList::new();
+        let mut app = App::new((8, 16), list.clone());
+        list.push_batch(vec![PathBuf::from("/x/b.png"), PathBuf::from("/x/a.png")]);
+        app.refresh_from_scanner();
+        app.thumb_jobs.failed.insert(0);
+        list.mark_complete();
+        app.refresh_from_scanner();
+        assert_eq!(app.filenames, ["a.png", "b.png"]);
+        assert!(
+            app.thumb_jobs.failed.is_empty(),
+            "index 0 is another file now"
+        );
+    }
 
     #[test]
     fn results_extend_then_sort() {

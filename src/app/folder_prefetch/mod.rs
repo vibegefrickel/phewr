@@ -23,7 +23,7 @@ pub(crate) const FOLDER_PREFETCH_DELAY: Duration = Duration::from_millis(300);
 const START_POLL: Duration = Duration::from_millis(10);
 
 /// A change of any part cancels the prefetch.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct RestKey {
     folder: PathBuf,
     current_dir: Option<PathBuf>,
@@ -59,7 +59,8 @@ pub(crate) struct FolderPrefetch {
     running: Option<Running>,
     /// The next start waits for these threads: at most one prefetch decodes at a time.
     stopping: Vec<JoinHandle<()>>,
-    done: HashSet<PathBuf>,
+    /// A folder is done for one grid size: a zoom or a resize changes the key.
+    done: HashSet<RestKey>,
     /// True after the cursor left the `..` entry. Every switch puts the cursor on `..`.
     parent_armed: bool,
 }
@@ -86,7 +87,7 @@ impl FolderPrefetch {
     fn waiting_rest(&self) -> Option<&(RestKey, Instant)> {
         self.rest
             .as_ref()
-            .filter(|(key, _)| self.running.is_none() && !self.done.contains(&key.folder))
+            .filter(|(key, _)| self.running.is_none() && !self.done.contains(key))
     }
 }
 
@@ -103,7 +104,8 @@ impl App {
     /// Call it after each draw. It starts, pauses and cancels the prefetch.
     pub(crate) fn tick_folder_prefetch(&mut self, now: Instant) {
         if self
-            .selected_entry()
+            .gallery
+            .selected_index()
             .is_some_and(|index| !self.is_parent_entry(index))
         {
             self.folder_prefetch.parent_armed = true;
@@ -115,7 +117,7 @@ impl App {
             .running
             .take_if(|running| running.handle.is_finished())
         {
-            prefetch.done.insert(running.key.folder);
+            prefetch.done.insert(running.key);
         }
         if prefetch
             .running
@@ -164,7 +166,10 @@ impl App {
 
     #[cfg(test)]
     pub(crate) fn folder_prefetched(&self, folder: &Path) -> bool {
-        self.folder_prefetch.done.contains(folder)
+        self.folder_prefetch
+            .done
+            .iter()
+            .any(|key| key.folder == folder)
     }
 
     /// The folder under the cursor and the grid around it, in the gallery only.
@@ -184,12 +189,6 @@ impl App {
             zoom_rows: self.gallery.zoom_rows,
             cell_px: self.cell_px,
         })
-    }
-
-    fn selected_entry(&self) -> Option<usize> {
-        self.gallery
-            .selected_index()
-            .filter(|&index| index < self.images.len())
     }
 
     /// The thread starts paused while the grid has work. A folder without a thread counts as
@@ -213,7 +212,7 @@ impl App {
                 });
             }
             Err(_) => {
-                self.folder_prefetch.done.insert(key.folder);
+                self.folder_prefetch.done.insert(key);
             }
         }
     }

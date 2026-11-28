@@ -60,7 +60,8 @@ fn scan_paths(paths: Vec<PathBuf>, list: &SharedImageList) {
         if path.is_dir() {
             scan_dir(&path, list, &mut batch);
         } else if is_supported(&path) {
-            batch.push(path);
+            // ffmpeg reads a relative name like `clip:1.mp4` as a protocol. `absolute` keeps links.
+            batch.push(std::path::absolute(&path).unwrap_or(path));
             if batch.len() >= BATCH_SIZE {
                 flush_batch(list, &mut batch);
             }
@@ -86,17 +87,22 @@ pub(crate) fn folder_listing(
     dir: &Path,
     live_photos: bool,
 ) -> (Vec<FolderEntry>, Vec<PathBuf>, Vec<String>) {
-    let list = SharedImageList::new();
-    let mut listing = read_folder(dir, &list);
+    let mut listing = read_folder(dir, &SharedImageList::new());
     if live_photos {
         live::pair(&mut listing.files);
     }
-    list.push_batch(listing.files);
-    let batch = list.batch_since(0);
+    let names = listing
+        .files
+        .iter()
+        .map(|path| {
+            path.file_name()
+                .map_or_default(|n| n.to_string_lossy().into_owned())
+        })
+        .collect();
     (
         folder_entries(dir, listing.folder_names),
-        batch.paths,
-        batch.filenames,
+        listing.files,
+        names,
     )
 }
 
