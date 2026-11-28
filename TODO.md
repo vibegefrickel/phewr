@@ -3,14 +3,13 @@
 ## Handoff
 
 - Date: 2026-11-28
-- Commit: 028aebe (tuilibr: the panic handler of the cache-read pool in `src/pictures/jobs/pool.rs` is not committed)
+- Commit: 79ec9a8 (tuilibr `3fa33da` holds the panic handler of the cache-read pool)
 - Done: the audit of 2026-11-28 found 20 findings and 6 smaller ones. Five auto-review workers fixed all 26 (`a31839c`, `45fa5a4`, `b199b6e`, `4d31bc2`, `41e5782`), each with a docs commit. "Done" holds the list.
-- Done (uncommitted): three tests for the open points of the audit (`slideshow_reads_no_info`, `failed_cell_keeps_its_preview`, a guard in `tiny_terminal_places_nothing_outside_the_grid`), and `cargo update` (6 semver-compatible crates).
-- Open (user): commit `src/pictures/jobs/pool.rs` in tuilibr before the push of phewr. Without it, a panic in a cache-read job of a clean tuilibr clone aborts phewr.
-- Open (user): commit the uncommitted tests, `Cargo.lock` and this file.
+- Done: `79ec9a8` adds three tests for the open points of the audit and `cargo update`. tuilibr `3fa33da` commits `pool.rs` with its test.
+- Open (user): push phewr (12 commits ahead) and tuilibr (1 commit ahead). Push tuilibr first.
 - Open (user): the rest of the test run with the installed build, as before: step 14 points 3 to 8, herdr Part 2, Shift+wheel, the loss limit, the phase 7 scenarios. Also try the audit fixes by hand: a slideshow over a broken JPEG, `?` during a slideshow mpv window, `+` `0` `l` `h` in the fullscreen view, the info pane in a RAW folder, and an 80x5 terminal.
 - Open (known limit): if the yazi plugin `phewr-select` is missing, `ya emit plugin` still exits with 0, so the list file of the marks stays in `$TMPDIR`. phewr cannot detect this.
-- Health: `just check` passes on Rust 1.100.0 with 746 tests (723 lean), with the audit. No workers, no worktrees, no stashes.
+- Health: `just check` passes on Rust 1.100.0 at `79ec9a8` (723 lean tests). The review of `79ec9a8` and `3fa33da` found nothing. No workers, no worktrees, no stashes.
 
 Main goal: **phewr is a speed-focused viewer for all common image and video formats in the terminal, with full mouse support.**
 
