@@ -9,7 +9,10 @@
 - Open (user): push phewr (12 commits ahead) and tuilibr (1 commit ahead). Push tuilibr first.
 - Open (user): the rest of the test run with the installed build, as before: step 14 points 3 to 8, herdr Part 2, Shift+wheel, the loss limit, the phase 7 scenarios. Also try the audit fixes by hand: a slideshow over a broken JPEG, `?` during a slideshow mpv window, `+` `0` `l` `h` in the fullscreen view, the info pane in a RAW folder, and an 80x5 terminal.
 - Open (known limit): if the yazi plugin `phewr-select` is missing, `ya emit plugin` still exits with 0, so the list file of the marks stays in `$TMPDIR`. phewr cannot detect this.
-- Health: `just check` passes on Rust 1.100.0 at `79ec9a8` (723 lean tests). The review of `79ec9a8` and `3fa33da` found nothing. No workers, no worktrees, no stashes.
+- Done (uncommitted): phewr follows the four lean merges of tuilibr (up to `afaab03`). One test uses `LazyEntry::load`, and four doc lines name the shared HDR math and the cube temp file. The docs name the v5 cubes of tuilibr `0f9ec79` (the stream primaries in each cube name).
+- Done (uncommitted): `src/file_meta.rs` reads the status row size with `decode::dimensions` first, so a cropped HEIC and a RAW show their real size.
+- Health: `just check` passes on Rust 1.100.0 against tuilibr `88b5591` with a clean tuilibr tree (746 tests, 723 lean).
+- Open (user): push tuilibr before phewr. The review of `79ec9a8` and `3fa33da` found nothing. No workers, no worktrees, no stashes.
 
 Main goal: **phewr is a speed-focused viewer for all common image and video formats in the terminal, with full mouse support.**
 

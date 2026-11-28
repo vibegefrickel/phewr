@@ -151,7 +151,8 @@ The code of this section is in `tuilibr::pictures::motion::probe`. See `tuilibr/
 The code of this section is in `tuilibr::pictures::motion::tone_map`. `CUBE_VERSION` lives there.
 See `tuilibr/docs/pictures.md`.
 
-- `CUBE_VERSION` is 4. Version 3 added the target space to the cube names.
+- `CUBE_VERSION` is 5. Version 5 converts an HDR cube from the stream primaries, and HLG uses
+  the luma of these primaries. Each cube name holds the primaries and the target space.
 - The SDR cube has 17 points (`SDR_LUT_SIZE`). The HDR cube has 33 points (`HDR_LUT_SIZE`).
 - The SDR cube runs in 8 bit. At 1080p, it costs 1.4 ms to 2 ms per frame. See
   [Images and colors](images-and-colors.md#color-conversion) for its values and its sources.
@@ -160,7 +161,7 @@ See `tuilibr/docs/pictures.md`.
   33-point cube (mean error 0.84 to 1.09 levels against 0.51 to 0.56). HDR keeps 33 points.
 - The smooth SDR conversion stays within 1 level at 17 points.
 - `SDR_WHITE_NITS = 500` matches the macOS SDR export on three iPhone clips.
-- A PQ cube name holds its peak bucket (`tonemap-pq<nits>-<target>-v4.cube`). The frame probe
+- A PQ cube name holds its peak bucket (`tonemap-pq<nits>-<primaries>-<target>-v5.cube`). The frame probe
   runs only for a PQ stream without stream metadata, and the probe cache keeps the result. Before
   `af61a4b`, the stream probe did not ask for `max_luminance` and `max_content`, so every PQ
   stream paid the frame probe. The `video/` fixtures of tuilibr test both paths.
@@ -171,7 +172,7 @@ See `tuilibr/docs/pictures.md`.
 - The Apple HDR10 example clip (MaxCLL 1375, bucket 2000): the midtones stay within 1 % of the
   1000-nit map. The highlights from 1000 to 1375 nits no longer clip at white. They come out
   about 10 levels darker, with detail.
-- A PQ or HLG still maps with a copy of the same math. See
+- A PQ or HLG still maps with the same math as the cube, from one shared copy. See
   [Images and colors](images-and-colors.md#hdr-stills).
 
 ## Start ahead of Enter

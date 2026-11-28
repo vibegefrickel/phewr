@@ -124,8 +124,8 @@ This page holds the long form of each gotcha in `AGENTS.md`. Each item names the
   `tuilibr::pictures::motion::tone_map::cube_file` writes a 3D cube into the thumbnail cache directory, or into
   `$TMPDIR/phewr` if the cache path holds filter graph syntax. `Cube::for_video` picks the cube, and
   the decoder calls it through `cube_for(info, target, dirs)`. The names are
-  `tonemap-hlg-{p3,srgb}-v4.cube`, `tonemap-pq<nits>-{p3,srgb}-v4.cube` and, for SDR,
-  `color-<primaries>-<target>-v4.cube`. `CUBE_VERSION` lives in tuilibr and is the one version for all cube names: change
+  `tonemap-hlg-<primaries>-<target>-v5.cube`, `tonemap-pq<nits>-<primaries>-<target>-v5.cube`
+  and, for SDR, `color-<primaries>-<target>-v5.cube`. `CUBE_VERSION` lives in tuilibr and is the one version for all cube names: change
   it when the cube output changes. The tone mapping writes the target primaries. ffmpeg parses a
   cube at each start: 33 points take about 42 ms, 17 points about 16 ms. A 17-point HDR cube
   saves about 20 ms per start but moves colors by up to 39 levels (mean error 0.84 to 1.09 levels
@@ -144,8 +144,9 @@ This page holds the long form of each gotcha in `AGENTS.md`. Each item names the
   values 255 (the header default) and 10000 (cjxl writes it for each PQ file) count as unset, so
   a JPEG XL that is mastered at 10000 nits maps with 1000 nits. An 8-bit PQ HEIF reads `clli` and
   `mdcv` too, and the 8-bit path maps through `color::convert`. A PQ or HLG still
-  (AVIF, HEIC, JPEG XL, 16-bit PNG with `cICP`) maps with a copy of the same math in
-  `tuilibr::pictures::decode::hdr`, per pixel and without a cube, after the resize. The primaries are
+  (AVIF, HEIC, JPEG XL, 16-bit PNG with `cICP`) maps with the math of the player cubes in
+  `tuilibr::pictures::decode::hdr`, per pixel and without a cube, after the resize. The still and
+  the cube share that math, and only the f32 roll-off is a second copy. The primaries are
   BT.2020, Display P3, DCI-P3 (with the Bradford adaptation) or BT.709, and libheif decodes such a
   file in 16 bit. A test compares the still map with each point of the player cubes, so a change of one
   copy fails it.
@@ -489,8 +490,9 @@ This page holds the long form of each gotcha in `AGENTS.md`. Each item names the
   stamp (the length and the mtime). A job computes it at most one time, and the folder prefetch
   one time per file (`warm_disk_cache` and `sharp_thumbnail` call `decode_into_cache` with the same key). A test
   rebuilds the hash from its inputs, so a change of the input or of its order fails the test. The
-  prune removes temp files of the cache and partial cube files of the tone map that are older than
-  1 hour.
+  prune removes the temp files of the cache that are older than 1 hour. The tone map writes its
+  cube through the same temp file form (`.<name>.<pid>.<n>.tmp`), so the prune removes a partial
+  cube too.
 - **Thumbnail cache folder (2026-11-20):** the thumbnails of phewr sit at the top of the XDG
   cache folder (`$XDG_CACHE_HOME/phewr`, else `~/.cache/phewr`, through `tuilibr::dirs::AppDirs`).
   The maintainer decided that the folders of every app follow XDG. Until then they sat in

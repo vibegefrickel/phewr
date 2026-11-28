@@ -14,9 +14,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tuilibr::pictures::decode::libheif::decode_heif_preview;
-use tuilibr::pictures::jobs::disk_cache::{
-    KEY_COMPUTATIONS, LazyEntry, get_cache_file_path, try_load_from_disk_cache,
-};
+use tuilibr::pictures::jobs::disk_cache::{KEY_COMPUTATIONS, LazyEntry, get_cache_file_path};
 
 fn result(generation: u32, index: usize, phase: ThumbPhase, sharp: bool) -> ThumbResult {
     ThumbResult {
@@ -92,7 +90,9 @@ fn decode_once_then_read_cache() {
         (8, 16),
         "the 8x8 image padded to one cell of 8x16 px"
     );
-    let on_disk = try_load_from_disk_cache(&fresh.disk_cache_dir, &path, (24, 32)).unwrap();
+    let on_disk = LazyEntry::new(&fresh.disk_cache_dir, &path, (24, 32))
+        .load()
+        .unwrap();
     assert_eq!(
         on_disk.dimensions(),
         (8, 8),

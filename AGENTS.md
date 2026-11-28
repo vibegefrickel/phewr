@@ -322,7 +322,8 @@ decisions. Read the long form before you change the code that an item names.
   into the cache directory. `CUBE_VERSION` lives in tuilibr and is the one version for all cube names: change it when the cube output
   changes. HDR keeps 33 points. A PQ video or still maps with its HDR10 peak, rounded up to the
   buckets 500, 1000, 2000, 4000 or 10000 nits (`tuilibr::pictures::decode::hdr::hdr10_peak`). The stills
-  in `tuilibr::pictures::decode::hdr` copy the math of the player cubes, and a test compares both copies.
+  and the player cubes share one copy of the math in `tuilibr::pictures::decode::hdr`. Only the f32
+  roll-off of the stills is a second copy, and a test compares the stills with the cubes.
   `SDR_WHITE_NITS` is 500, and HLG keeps 1000 nits.
 - **Video programs:** phewr links no FFmpeg library. `main` looks up `ffmpeg` and `ffprobe` one
   time, and the tests never do. The probe cache keys each `VideoInfo` by path, mtime and length.

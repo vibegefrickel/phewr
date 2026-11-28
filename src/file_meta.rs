@@ -76,7 +76,8 @@ pub(crate) fn read(path: &Path) -> FileMeta {
         meta.date = modified;
         return meta;
     }
-    meta.size = tuilibr::pictures::shape::shown_size(path).or_else(|| decode::dimensions(path));
+    // `shown_size` ignores the HEIF crop and gives the preview size of a RAW, so it only falls back.
+    meta.size = decode::dimensions(path).or_else(|| tuilibr::pictures::shape::shown_size(path));
     meta.date = info::date_taken(path).or(modified);
     meta
 }

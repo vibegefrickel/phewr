@@ -200,8 +200,10 @@ Each decoder reports the color of its pixels.
 - The terminal player converts with a `lut3d` cube (`tuilibr::pictures::motion::tone_map`).
 - An SDR video or animation gets a 17-point cube from its `color_primaries` into the target.
   `Primaries::of_name` knows these primaries: BT.709, SMPTE 170M, BT.470 BG, Display P3, DCI-P3
-  (with a Bradford adaptation) and BT.2020.
-- An untagged stream and GIF count as BT.709 with the sRGB curve.
+  (with a Bradford adaptation) and BT.2020. It returns `None` for an unknown name, and the probe
+  then picks BT.709 for an SDR stream and BT.2020 for an HDR stream.
+- An untagged SDR stream and GIF count as BT.709 with the sRGB curve. An untagged HDR stream
+  counts as BT.2020, as an HDR still.
 - ffprobe reports no profile for WebP and APNG. The probe reads their ICC profile or cICP chunk
   (`motion::animation::embedded_primaries`).
 - A profile with the colorants of sRGB, Display P3 or BT.2020 maps to its primaries
