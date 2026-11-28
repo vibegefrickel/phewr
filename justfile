@@ -64,7 +64,7 @@ test-real *FILTER:
 # Kitty payload). DIR holds the test images, for example a copy of an iPhone folder.
 # PHEWR_BENCH_COLORSPACE=srgb measures with the sRGB target.
 bench DIR=(env("HOME") / "Pictures/phewr-test/01-mixed-big") FILTER="bench::":
-    PHEWR_TEST_DIR={{ DIR }} cargo test --release {{ FILTER }} -- --ignored --nocapture --test-threads=1 2>&1 | grep -E 'bench [a-z]|^error|panicked|test result' | sed -E 's/^test [^ ]+ \.\.\. //'
+    PHEWR_TEST_DIR={{ quote(DIR) }} cargo test --release {{ quote(FILTER) }} -- --ignored --nocapture --test-threads=1 2>&1 | grep -E 'bench [a-z]|^error|panicked|test result' | sed -E 's/^test [^ ]+ \.\.\. //'
 
 # The Live Photo benches only (src/bench/live.rs). They read PHEWR_TEST_LIVE_DIR, default
 # ~/Pictures/phewr-test/12-live-photos, and print the load average of their minute.
@@ -122,9 +122,10 @@ audit:
 build:
     cargo build --release
 
-# Build and start the gallery.
+# Build and start the gallery. Each argument stays one path, also with a space in it.
+[positional-arguments]
 run *ARGS: build
-    ./target/release/phewr {{ ARGS }}
+    ./target/release/phewr "$@"
 
 # Install into a prefix (default ~/.local): bin/phewr.
 install: build

@@ -105,8 +105,10 @@ impl StateChange {
 }
 
 /// Apply the changes, in their order, to one read of the file. If the state differs, write it
-/// once. A broken file stays as it is.
+/// once. A broken file stays as it is. Without the lock, the change goes in anyway: a lost race
+/// with a second phewr loses less than a lost change.
 fn apply_changes(path: &Path, changes: &[StateChange]) {
+    let _lock = lock_state(path);
     let Some(mut state) = read_state_to_change(path) else {
         return;
     };
@@ -117,6 +119,23 @@ fn apply_changes(path: &Path, changes: &[StateChange]) {
     if changed {
         write_state(path, &state);
     }
+}
+
+/// The exclusive lock of the sidecar `<state>.lock`, until the drop. A second phewr process waits
+/// with its read until the rename of this one is done.
+fn lock_state(path: &Path) -> Option<std::fs::File> {
+    let mut lock_path = path.as_os_str().to_owned();
+    lock_path.push(".lock");
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).ok()?;
+    }
+    let file = std::fs::File::options()
+        .append(true)
+        .create(true)
+        .open(lock_path)
+        .ok()?;
+    file.lock().ok()?;
+    Some(file)
 }
 
 /// Remember `rows` for `folder` and as the global fallback, now. The app queues a change instead.
@@ -418,6 +437,26 @@ mod tests {
     }
 
     #[test]
+    fn two_writers_keep_every_change() {
+        let root = test_root();
+        let state_path = root.path().join("state").join("state.toml");
+        std::thread::scope(|scope| {
+            for writer in ["a", "b"] {
+                let state_path = &state_path;
+                scope.spawn(move || {
+                    for n in 0..20 {
+                        let folder = PathBuf::from(format!("/photos/{writer}{n}"));
+                        save_visible_rows(state_path, Some(&folder), 3);
+                    }
+                });
+            }
+        });
+        let state = read_state(&state_path);
+        assert_eq!(state.zoom.len(), 40);
+        assert_eq!(state.zoom_counter, 40);
+    }
+
+    #[test]
     fn reset_key_keeps_configured_default() {
         let root = test_root();
         let config_path = root.path().join("config.toml");
@@ -578,13 +617,14 @@ mod tests {
         let path = root.path().join("state.toml");
         save_visible_rows(&path, Some(Path::new("/photos")), 5);
         assert_eq!(load_folder_zoom(&path, Path::new("/photos")), Some(5));
-        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+        // The state file and its lock.
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 2);
 
         // A rename onto a directory fails: the target stays and the temp file goes.
         let blocked = root.path().join("blocked");
         std::fs::create_dir(&blocked).unwrap();
         write_state(&blocked, &StateFile::default());
         assert!(blocked.is_dir());
-        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 2);
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 3);
     }
 }

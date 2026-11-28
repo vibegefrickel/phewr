@@ -38,8 +38,9 @@ const SELECT_PLUGIN: &str = "phewr-select";
 /// Select `paths` in the yazi that started phewr, so yazi moves, copies or deletes them.
 ///
 /// The paths go into a list file in `list_dir`, and `run` starts
-/// `ya emit plugin phewr-select <list>`. The plugin reads the list and deletes it. Without
-/// paths, without `YAZI_ID` or without `ya` on PATH, nothing happens.
+/// `ya emit plugin phewr-select <list>`. The plugin reads the list and deletes it. A failed or
+/// timed out `run` deletes the list here. Without paths, without `YAZI_ID` or without `ya` on
+/// PATH, nothing happens.
 pub(crate) fn select_in_yazi(
     paths: &[PathBuf],
     yazi_id: Option<&OsStr>,
@@ -57,9 +58,15 @@ pub(crate) fn select_in_yazi(
             OsString::from("emit"),
             OsString::from("plugin"),
             OsString::from(SELECT_PLUGIN),
-            list.into_os_string(),
+            list.clone().into_os_string(),
         ];
-        run(&ya, &args)
+        run(&ya, &args).inspect_err(|_| {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "phewr quits, and a list that stays is only a leftover in the temp folder"
+            )]
+            let _ = std::fs::remove_file(&list);
+        })
     }))
 }
 
@@ -80,6 +87,8 @@ fn write_list(paths: &[PathBuf], list_dir: &Path) -> io::Result<PathBuf> {
 }
 
 /// Run `program` without output and wait at most [`YA_TIMEOUT`] for its exit. Then kill it.
+///
+/// A timeout and an exit status other than 0 are errors, so the caller can clean up.
 pub(crate) fn run_briefly(program: &Path, args: &[OsString]) -> io::Result<()> {
     let mut child = Command::new(program)
         .args(args)
@@ -88,7 +97,14 @@ pub(crate) fn run_briefly(program: &Path, args: &[OsString]) -> io::Result<()> {
         .stderr(Stdio::null())
         .spawn()?;
     let deadline = Instant::now() + YA_TIMEOUT;
-    while child.try_wait()?.is_none() {
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return if status.success() {
+                Ok(())
+            } else {
+                Err(io::Error::other(format!("{}: {status}", program.display())))
+            };
+        }
         if Instant::now() >= deadline {
             #[expect(
                 clippy::let_underscore_must_use,
@@ -96,11 +112,10 @@ pub(crate) fn run_briefly(program: &Path, args: &[OsString]) -> io::Result<()> {
             )]
             let _ = child.kill();
             child.wait()?;
-            break;
+            return Err(io::ErrorKind::TimedOut.into());
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -252,12 +267,31 @@ mod tests {
         let start = Instant::now();
         run_briefly(Path::new("/usr/bin/true"), &[]).unwrap();
         assert!(start.elapsed() < Duration::from_millis(900));
+        run_briefly(Path::new("/usr/bin/false"), &[]).unwrap_err();
+    }
+
+    /// A failed or timed out `ya` leaves no list behind: the plugin never deletes it.
+    #[test]
+    fn failed_ya_deletes_the_list() {
+        let (_dir, path) = path_with_ya();
+        let lists = tempfile::tempdir().unwrap();
+        let marks = [PathBuf::from("/photos/a.jpg")];
+        let result = select_in_yazi(
+            &marks,
+            Some(OsStr::new("1")),
+            Some(&path),
+            lists.path(),
+            |_program, _args| Err(std::io::ErrorKind::TimedOut.into()),
+        );
+        assert!(result.unwrap().is_err());
+        assert_eq!(std::fs::read_dir(lists.path()).unwrap().count(), 0);
     }
 
     #[test]
     fn run_briefly_stops_at_timeout() {
         let start = Instant::now();
-        run_briefly(Path::new("/bin/sleep"), &[OsString::from("2")]).unwrap();
+        let error = run_briefly(Path::new("/bin/sleep"), &[OsString::from("2")]).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
         let waited = start.elapsed();
         assert!(waited >= Duration::from_millis(900), "{waited:?}");
         assert!(waited < Duration::from_millis(1900), "{waited:?}");
@@ -272,7 +306,7 @@ mod tests {
             Path::new("/bin/sh"),
             &[OsString::from("-c"), OsString::from(script)],
         )
-        .unwrap();
+        .unwrap_err();
         let pid = std::fs::read_to_string(&pid_file).unwrap();
         let alive = std::process::Command::new("/bin/kill")
             .args(["-0", pid.trim()])

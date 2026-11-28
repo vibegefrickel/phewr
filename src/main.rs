@@ -40,10 +40,11 @@ use run_loop::{LoopState, run};
 use scanner::canonicalize_or_self;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use tuilibr::log_file::{CappedLog, DEFAULT_CAP};
 use tuilibr::pictures::kitty::KittyBackend;
 use tuilibr::terminal::answers::LateAnswerFilter;
 use tuilibr::terminal::start::{self, StartOptions};
-use tuilibr::terminal::{Modes, Session, install_panic_hook};
+use tuilibr::terminal::{Modes, Session, install_panic_hook_with};
 use yazi::{reveal_in_yazi, run_briefly, select_in_yazi};
 // Only the tests and the benches name these crates. The binary decodes through tuilibr.
 #[cfg(all(not(test), feature = "heic"))]
@@ -109,23 +110,41 @@ fn default_paths(files: Vec<PathBuf>) -> Vec<PathBuf> {
     }
 }
 
-/// Without `--threads`, rayon takes one thread per core.
+/// Without a panic handler, a panic inside `rayon::spawn` aborts the process and leaves the
+/// terminal in raw mode. Without `--threads`, rayon takes one thread per core.
 fn configure_threads(threads: Option<usize>) -> io::Result<()> {
-    let Some(n) = threads else {
-        return Ok(());
-    };
-    rayon::ThreadPoolBuilder::new()
-        .num_threads(n)
+    pool_builder(threads)
         .build_global()
         .map_err(|error| io::Error::other(format!("failed to configure thread pool: {error}")))
+}
+
+/// The settings of the global pool, apart from the global build, so a test can build a local pool.
+fn pool_builder(threads: Option<usize>) -> rayon::ThreadPoolBuilder {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(threads.unwrap_or(0))
+        // The panic hook logs the panic. The worker thread lives on.
+        .panic_handler(|_| {})
+}
+
+/// A worker panic goes to the log beside the state file, because stderr prints over the TUI.
+fn log_worker_panic(log: &Path, panic: impl std::fmt::Display) {
+    let Ok(log) = CappedLog::open(log.to_path_buf(), DEFAULT_CAP) else {
+        return;
+    };
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "a panic hook cannot report a failed log write"
+    )]
+    let _ = writeln!(&mut &log, "panic on a worker thread: {panic}");
 }
 
 /// The CLI error for the first missing path or unsupported file.
 fn check_paths(paths: &[PathBuf]) -> Result<(), String> {
     for p in paths {
-        let Ok(metadata) = std::fs::metadata(p) else {
-            return Err(format!("{}: file not found", p.display()));
-        };
+        let metadata = std::fs::metadata(p).map_err(|error| match error.kind() {
+            io::ErrorKind::NotFound => format!("{}: file not found", p.display()),
+            _ => format!("{}: {error}", p.display()),
+        })?;
         if metadata.is_file() && !scanner::is_supported(p) {
             return Err(format!("{}: unsupported media format", p.display()));
         }
@@ -211,7 +230,8 @@ fn main() -> io::Result<()> {
         mouse: config.mouse,
         ..Modes::default()
     };
-    install_panic_hook(modes);
+    let panic_log = config_paths.state.with_file_name("panic.log");
+    install_panic_hook_with(modes, move |info| log_worker_panic(&panic_log, info));
     install_panic_exit();
     let mut session = Session::enter(modes)?;
     let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
@@ -285,8 +305,8 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_cli_overrides, check_paths, default_paths, delete_pictures, prepare_app,
-        self_check_on,
+        apply_cli_overrides, check_paths, default_paths, delete_pictures, log_worker_panic,
+        pool_builder, prepare_app, self_check_on,
     };
     use crate::config::Config;
     use std::path::PathBuf;
@@ -327,6 +347,43 @@ mod tests {
         assert_eq!(
             check_paths(&[text.clone(), missing]),
             Err(format!("{}: unsupported media format", text.display()))
+        );
+    }
+
+    #[test]
+    fn check_paths_names_other_errors() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let locked = dir.path().join("locked");
+        std::fs::create_dir(&locked).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let below = locked.join("photo.jpg");
+        let result = check_paths(std::slice::from_ref(&below));
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let message = result.unwrap_err();
+        assert!(message.starts_with(&format!("{}: ", below.display())));
+        assert!(!message.contains("file not found"), "{message}");
+    }
+
+    #[test]
+    fn spawned_panic_leaves_the_pool_alive() {
+        let pool = pool_builder(Some(1)).build().unwrap();
+        pool.spawn(|| panic!("a decoder panic"));
+        let (tx, rx) = std::sync::mpsc::channel();
+        pool.spawn(move || tx.send(()).unwrap());
+        rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap();
+    }
+
+    #[test]
+    fn worker_panic_goes_to_the_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("state").join("panic.log");
+        log_worker_panic(&log, "boom");
+        log_worker_panic(&log, "again");
+        let text = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(
+            text,
+            "panic on a worker thread: boom\npanic on a worker thread: again\n"
         );
     }
 

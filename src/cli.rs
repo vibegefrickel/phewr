@@ -55,7 +55,8 @@ fn parse_interval(value: &str) -> Result<f64, String> {
 }
 
 /// One file argument opens its folder with the cursor on that file. A file manager starts
-/// phewr on the hovered file. The second value is the cursor target.
+/// phewr on the hovered file. The second value is the cursor target. A hidden file stays a file
+/// list, because the folder scan leaves hidden files out.
 pub(crate) fn start_paths(paths: Vec<PathBuf>) -> (Vec<PathBuf>, Option<PathBuf>) {
     let [file] = paths.as_slice() else {
         return (paths, None);
@@ -63,6 +64,9 @@ pub(crate) fn start_paths(paths: Vec<PathBuf>) -> (Vec<PathBuf>, Option<PathBuf>
     let (true, Some(parent), Some(name)) = (file.is_file(), file.parent(), file.file_name()) else {
         return (paths, None);
     };
+    if name.as_encoded_bytes().starts_with(b".") {
+        return (paths, None);
+    }
     let parent = if parent.as_os_str().is_empty() {
         Path::new(".")
     } else {
@@ -223,5 +227,13 @@ mod tests {
         let two = vec![file, root];
         assert_eq!(start_paths(two.clone()), (two, None));
         assert_eq!(start_paths(vec![child.clone()]), (vec![child], None));
+    }
+
+    #[test]
+    fn hidden_file_stays_a_file_list() {
+        let (_temp, _root, child) = synthetic_tree();
+        let hidden = child.join(".cover.jpg");
+        std::fs::write(&hidden, b"").unwrap();
+        assert_eq!(start_paths(vec![hidden.clone()]), (vec![hidden], None));
     }
 }
