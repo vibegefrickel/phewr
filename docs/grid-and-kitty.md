@@ -25,6 +25,9 @@ The code is in `gallery/mod.rs` and `ui/grid/mod.rs`.
 - herdr relays a pixel offset as a stretched picture. This is the reason for the whole-cell
   placement.
 - A rounded cell size cannot push a padded picture into the gap.
+- The grid frame skips the still and the loop of a cell whose `thumb_rect` is not fully inside
+  `grid_rect`. A cell keeps a minimum of 3 rows and 5 columns, so in a terminal of 5 rows it
+  reaches below the grid. Kitty draws above the text, so the picture would cover the status row.
 
 ### Borders
 

@@ -429,7 +429,13 @@ The generic Kitty layer lives in `tuilibr::pictures::kitty`. A change of it goes
   deleted the probe file. Otherwise a terminal with another `TMPDIR` keeps the files. The file
   name contains `tty-graphics-protocol`.
 - **Grid gaps and borders:** the cells have 1-cell gaps, every picture is padded to whole cells
-  and placed centered with `c=` and `r=`, and the borders live in the gaps.
+  and placed centered with `c=` and `r=`, and the borders live in the gaps. The grid skips the
+  still and the loop of a cell whose `thumb_rect` is not fully inside `grid_rect`, because the
+  Kitty layer does not clip. While `graphics_storage_dirty` is set, the gallery draws also with an
+  empty list, so a folder change deletes the old pictures before the scan ends.
+- **Info pane:** the info rows load on the meta thread (`phewr-info`, `App::request_info`). A draw
+  never reads a file. The pane shows the Name row until the read ends. A slideshow that fills the
+  screen requests no info.
 - **Terminal storage:** `TerminalImages` tracks the images that the terminal stores, and the
   grid trims the oldest unshown images above `TERMINAL_IMAGE_BUDGET` (128 MB,
   `tuilibr::pictures::kitty::terminal_images`).
