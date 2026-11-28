@@ -86,7 +86,7 @@ fn decodes_neighbors_async() {
 
     let mut prefetcher = Prefetcher::new();
     prefetcher.set_target_hint(Rect::new(0, 0, 2, 2), (2, 2));
-    prefetcher.kick(2, 0, &paths);
+    prefetcher.kick(2, 0, &paths, &|_| false);
     wait_until_idle(&mut prefetcher);
 
     for i in [0, 1, 3, 4] {
@@ -103,6 +103,35 @@ fn decodes_neighbors_async() {
 }
 
 #[test]
+fn skipped_files_never_reach_the_decode() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&calls);
+    let mut prefetcher = Prefetcher::new();
+    prefetcher.decode = Arc::new(move |path, _| {
+        seen.lock().unwrap().push(path.to_path_buf());
+        None
+    });
+    let paths: Vec<PathBuf> = (0..4).map(|i| PathBuf::from(format!("{i}.png"))).collect();
+    prefetcher.kick(1, 0, &paths, &|index| index == 0 || index == 3);
+    prefetcher.kick_gallery(3, &paths, &|index| index == 3);
+    wait_until_idle(&mut prefetcher);
+    let mut names = calls.lock().unwrap().clone();
+    names.sort();
+    assert_eq!(names, [PathBuf::from("2.png")]);
+}
+
+#[test]
+fn panicking_decode_counts_as_failed() {
+    let mut prefetcher = Prefetcher::new();
+    prefetcher.decode = Arc::new(|_, _| panic!("boom"));
+    let paths = [PathBuf::from("0.png")];
+    prefetcher.kick_gallery(0, &paths, &|_| false);
+    wait_until_idle(&mut prefetcher);
+    assert!(!prefetcher.has_jobs());
+    assert!(prefetcher.failed.contains(&0));
+}
+
+#[test]
 fn gallery_decodes_selected() {
     let (_temp, dir) = synthetic_dir();
     let paths: Vec<_> = (0..3)
@@ -110,7 +139,7 @@ fn gallery_decodes_selected() {
         .collect();
 
     let mut prefetcher = Prefetcher::new();
-    prefetcher.kick_gallery(1, &paths);
+    prefetcher.kick_gallery(1, &paths, &|_| false);
     wait_until_idle(&mut prefetcher);
 
     let img = prefetcher
@@ -126,7 +155,7 @@ fn zero_hint_keeps_size() {
 
     let mut prefetcher = Prefetcher::new();
     prefetcher.set_target_hint(Rect::new(0, 0, 0, 5), (1, 1));
-    prefetcher.kick_gallery(0, &paths);
+    prefetcher.kick_gallery(0, &paths, &|_| false);
     wait_until_idle(&mut prefetcher);
 
     let img = prefetcher
@@ -143,9 +172,9 @@ fn invalidate_clears_cache() {
         .collect();
 
     let mut prefetcher = Prefetcher::new();
-    prefetcher.kick(1, 0, &paths);
+    prefetcher.kick(1, 0, &paths, &|_| false);
     wait_until_idle(&mut prefetcher);
-    prefetcher.kick(1, 0, &paths);
+    prefetcher.kick(1, 0, &paths, &|_| false);
     wait_until_idle(&mut prefetcher);
     prefetcher.invalidate();
 
@@ -167,7 +196,7 @@ fn lru_evicts_oldest() {
 
     let mut prefetcher = Prefetcher::new();
     for i in 0..10 {
-        prefetcher.kick_gallery(i, &paths);
+        prefetcher.kick_gallery(i, &paths, &|_| false);
         wait_until_idle(&mut prefetcher);
     }
 
@@ -196,7 +225,7 @@ fn drops_result_after_invalidate() {
     let paths = vec![save_image(&dir, "0.png", 4, 4)];
 
     let mut prefetcher = Prefetcher::new();
-    prefetcher.kick_gallery(0, &paths);
+    prefetcher.kick_gallery(0, &paths, &|_| false);
     // The job of the old list is still in flight.
     prefetcher.invalidate();
     assert!(
@@ -212,7 +241,7 @@ fn drops_result_after_invalidate() {
         "a result of an older generation must not enter the cache"
     );
 
-    prefetcher.kick_gallery(0, &paths);
+    prefetcher.kick_gallery(0, &paths, &|_| false);
     assert_eq!(prefetcher.pending_count(), 1, "the new list decodes again");
     wait_until_idle(&mut prefetcher);
     assert!(
@@ -230,7 +259,7 @@ fn remembers_failure_until_invalidate() {
     let paths = vec![path];
 
     let mut prefetcher = Prefetcher::new();
-    prefetcher.kick_gallery(0, &paths);
+    prefetcher.kick_gallery(0, &paths, &|_| false);
     wait_until_idle(&mut prefetcher);
     assert!(
         prefetcher
@@ -238,7 +267,7 @@ fn remembers_failure_until_invalidate() {
             .is_none()
     );
 
-    prefetcher.kick_gallery(0, &paths);
+    prefetcher.kick_gallery(0, &paths, &|_| false);
     assert_eq!(
         prefetcher.pending_count(),
         0,
@@ -246,7 +275,7 @@ fn remembers_failure_until_invalidate() {
     );
 
     prefetcher.invalidate();
-    prefetcher.kick_gallery(0, &paths);
+    prefetcher.kick_gallery(0, &paths, &|_| false);
     assert_eq!(prefetcher.pending_count(), 1, "invalidate allows a new try");
     wait_until_idle(&mut prefetcher);
 }
@@ -257,7 +286,7 @@ fn unhinted_decode_fits_box() {
     let paths = vec![save_image(&dir, "0.png", 64, 32)];
 
     let mut prefetcher = Prefetcher::new();
-    prefetcher.kick_gallery(0, &paths);
+    prefetcher.kick_gallery(0, &paths, &|_| false);
     wait_until_idle(&mut prefetcher);
 
     let img = prefetcher
@@ -288,11 +317,11 @@ fn step_forward_queues_next_first() {
         .collect();
 
     let mut prefetcher = Prefetcher::new();
-    prefetcher.kick(4, 0, &paths);
+    prefetcher.kick(4, 0, &paths, &|_| false);
     assert_eq!(prefetcher.pending_jobs(), 2, "5 and 3 run");
 
     // Only `poll` frees a job. The next kicks queue everything that does not run.
-    prefetcher.kick(5, 0, &paths);
+    prefetcher.kick(5, 0, &paths, &|_| false);
     let waiting: Vec<usize> = prefetcher.queue.iter().map(|job| job.0).collect();
     assert_eq!(
         waiting,
@@ -300,12 +329,12 @@ fn step_forward_queues_next_first() {
         "forward: the next images first"
     );
 
-    prefetcher.kick(4, 0, &paths);
+    prefetcher.kick(4, 0, &paths, &|_| false);
     let waiting: Vec<usize> = prefetcher.queue.iter().map(|job| job.0).collect();
     assert_eq!(waiting, vec![2, 1, 6, 7], "back: the previous images first");
 
     // A redraw keeps the direction of the step.
-    prefetcher.kick(4, 0, &paths);
+    prefetcher.kick(4, 0, &paths, &|_| false);
     let waiting: Vec<usize> = prefetcher.queue.iter().map(|job| job.0).collect();
     assert_eq!(
         waiting,
@@ -325,7 +354,7 @@ fn opaque_unhinted_decode_is_rgb() {
     let paths = vec![path];
     for rect in [Rect::default(), Rect::new(0, 0, 1, 1)] {
         let mut prefetcher = Prefetcher::new();
-        prefetcher.kick_gallery(0, &paths);
+        prefetcher.kick_gallery(0, &paths, &|_| false);
         wait_until_idle(&mut prefetcher);
         let image = prefetcher.take_resized(0, rect, (4, 4)).unwrap();
         assert!(
@@ -361,7 +390,7 @@ fn two_jobs_run_rest_wait() {
 
     let mut prefetcher = Prefetcher::new();
     let gate = gate_decodes(&mut prefetcher);
-    prefetcher.kick(4, 0, &paths);
+    prefetcher.kick(4, 0, &paths, &|_| false);
     assert_eq!(
         prefetcher.pending_jobs(),
         2,
@@ -371,7 +400,7 @@ fn two_jobs_run_rest_wait() {
     let waiting: Vec<usize> = prefetcher.queue.iter().map(|job| job.0).collect();
     assert_eq!(waiting, vec![6, 2, 7, 1], "the others wait, nearest first");
 
-    prefetcher.kick(4, 0, &paths);
+    prefetcher.kick(4, 0, &paths, &|_| false);
     assert_eq!(prefetcher.pending_count(), 6);
 
     open_gate(&gate.0);
@@ -387,8 +416,8 @@ fn two_jobs_run_rest_wait() {
 
     let mut prefetcher = Prefetcher::new();
     let gate = gate_decodes(&mut prefetcher);
-    prefetcher.kick(4, 0, &paths);
-    prefetcher.kick_gallery(8, &paths);
+    prefetcher.kick(4, 0, &paths, &|_| false);
+    prefetcher.kick_gallery(8, &paths, &|_| false);
     let waiting: Vec<usize> = prefetcher.queue.iter().map(|job| job.0).collect();
     assert_eq!(waiting, vec![8]);
     assert_eq!(prefetcher.pending_jobs(), 2);
@@ -406,8 +435,8 @@ fn smaller_box_decode_unused() {
 
     let mut prefetcher = Prefetcher::new();
     prefetcher.set_target_hint(Rect::new(0, 0, 2, 2), (8, 8));
-    prefetcher.kick_gallery(0, &paths);
-    prefetcher.kick_gallery(1, &paths);
+    prefetcher.kick_gallery(0, &paths, &|_| false);
+    prefetcher.kick_gallery(1, &paths, &|_| false);
     wait_until_idle(&mut prefetcher);
 
     assert!(
@@ -452,7 +481,7 @@ fn invalidated_jobs_count_to_limit() {
     };
     let paths: Vec<PathBuf> = (0..7).map(|i| PathBuf::from(format!("{i}.png"))).collect();
 
-    prefetcher.kick(3, 0, &paths);
+    prefetcher.kick(3, 0, &paths, &|_| false);
     for _ in 0..200 {
         if started.load(Ordering::SeqCst) == 2 {
             break;
@@ -462,7 +491,7 @@ fn invalidated_jobs_count_to_limit() {
     assert_eq!(started.load(Ordering::SeqCst), 2);
 
     prefetcher.invalidate();
-    prefetcher.kick(3, 0, &paths);
+    prefetcher.kick(3, 0, &paths, &|_| false);
     prefetcher.poll();
     assert_eq!(
         prefetcher.queue.len(),

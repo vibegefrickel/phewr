@@ -134,7 +134,9 @@ impl App {
         self.zoom_state.source_target = Some(index);
         let path = self.images[index].clone();
         self.zoom_state.source_rx = Some(spawn_foreground(move || {
-            decode_image(&path, None, EmbeddedThumbnail::Deny).map(Decoded::into_screen)
+            super::fullscreen::catch_decode(|| {
+                decode_image(&path, None, EmbeddedThumbnail::Deny).map(Decoded::into_screen)
+            })
         }));
     }
 

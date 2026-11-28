@@ -1,6 +1,7 @@
 //! The fullscreen view: enter and leave, the steps through the list and the decode.
 
 use super::{App, ViewMode};
+use crate::prefetch::Prefetcher;
 use ratatui::layout::Rect;
 use std::io;
 use std::sync::mpsc;
@@ -8,6 +9,12 @@ use tuilibr::pictures::decode::screen::load_for_screen;
 use tuilibr::pictures::decode::{ScreenImage, spawn_foreground};
 use tuilibr::pictures::kitty::capped_box;
 use tuilibr::pictures::kitty::placement::box_px;
+
+/// A panic in a decode becomes an error: the receiver must get a result.
+pub(super) fn catch_decode<T>(decode: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(decode))
+        .unwrap_or_else(|_| Err(io::Error::other("the decode panicked")))
+}
 
 /// The running fullscreen decode: the image, its decode box and the result receiver.
 pub(super) struct FullscreenDecode {
@@ -50,7 +57,7 @@ impl App {
     fn start_fullscreen_decode(&mut self, index: usize, rect: Rect) {
         let path = self.images[index].clone();
         let target = decode_box(rect, self.cell_px);
-        let rx = spawn_foreground(move || load_for_screen(&path, target));
+        let rx = spawn_foreground(move || catch_decode(|| load_for_screen(&path, target)));
         self.fullscreen_decode = Some(FullscreenDecode { index, rect, rx });
     }
 
@@ -66,9 +73,12 @@ impl App {
         if index == self.current && rect == self.image_rect && self.mode == ViewMode::Fullscreen {
             match result {
                 Ok(img) => {
-                    self.loaded = Some(img);
+                    // A zoom crop is on the screen: the late fit image must not replace it.
+                    if !(self.zoom > 1.0 && self.zoom_state.source_for == Some(index)) {
+                        self.loaded = Some(img);
+                        self.loaded_for_rect = rect;
+                    }
                     self.error = None;
-                    self.loaded_for_rect = rect;
                     self.needs_render = true;
                 }
                 Err(e) => {
@@ -159,6 +169,7 @@ impl App {
     /// The image on the screen goes back to the prefetch cache: a step back is free.
     pub(super) fn park_shown_image(&mut self) {
         if self.zoom <= 1.0
+            && !self.zoom_state.dirty
             && self.loaded_for_rect == self.image_rect
             && let Some(shown) = self.loaded.take()
         {
@@ -175,7 +186,9 @@ impl App {
         {
             self.prefetcher
                 .set_target_hint(self.fullscreen_box, self.cell_px);
-            self.prefetcher.kick_gallery(index, &self.images);
+            let mut prefetcher = std::mem::replace(&mut self.prefetcher, Prefetcher::new());
+            prefetcher.kick_gallery(index, &self.images, &|i| self.skips_prefetch(i));
+            self.prefetcher = prefetcher;
         }
     }
 
@@ -183,8 +196,20 @@ impl App {
     pub(crate) fn prefetch_neighbors(&mut self) {
         self.prefetcher
             .set_target_hint(self.image_rect, self.cell_px);
-        self.prefetcher
-            .kick(self.current, self.first_file(), &self.images);
+        let mut prefetcher = std::mem::replace(&mut self.prefetcher, Prefetcher::new());
+        prefetcher.kick(self.current, self.first_file(), &self.images, &|i| {
+            self.skips_prefetch(i)
+        });
+        self.prefetcher = prefetcher;
+    }
+
+    /// A file that opens in the player never shows as a decoded still. A running slideshow shows
+    /// the still of a Live Photo. The check reads no file header.
+    fn skips_prefetch(&self, index: usize) -> bool {
+        let plays = self.is_video(index) || self.is_live(index) || self.is_animated(index);
+        #[cfg(feature = "video")]
+        let plays = plays && !self.slideshow_shows_still(index);
+        plays
     }
 
     pub(crate) fn load_if_needed(&mut self) {
@@ -220,6 +245,17 @@ impl App {
             && self.loaded_for_rect == self.image_rect
             && !self.zoom_state.dirty
         {
+            return;
+        }
+        // A zoom crop is still on the screen: the source gives the fit at once.
+        if self.zoom_state.dirty
+            && self.zoom_state.source_for == Some(self.current)
+            && let Some(view) = self.build_zoom_view()
+        {
+            self.loaded = Some(view);
+            self.error = None;
+            self.loaded_for_rect = self.image_rect;
+            self.zoom_state.dirty = false;
             return;
         }
         self.zoom_state.dirty = false;
@@ -326,7 +362,7 @@ mod tests {
         // A prefetched neighbor shows now.
         app.prefetcher
             .set_target_hint(Rect::new(0, 0, 1, 1), (8, 16));
-        app.prefetcher.kick(0, 0, &app.images);
+        app.prefetcher.kick(0, 0, &app.images, &|_| false);
         wait_until(|| {
             app.prefetcher.poll();
             app.prefetcher.pending_count() == 0
@@ -415,5 +451,165 @@ mod tests {
                 .expect("the prefetched image shows at once");
             assert_eq!(loaded.dimensions(), (80, 60), "{name}");
         }
+    }
+
+    /// A zoom crop of 3x3 pixels, easy to tell from the 8x8 fit.
+    fn zoomed_app(dir: &std::path::Path) -> crate::app::App {
+        let mut app = app_with_files(dir, &["a.png", "b.png"]);
+        app.image_rect = Rect::new(0, 0, 4, 4);
+        app.enter_fullscreen_selected();
+        app.zoom = 1.25;
+        app.zoom_state.source = Some(image::RgbaImage::new(16, 16).into());
+        app.zoom_state.source_for = Some(0);
+        app.loaded = Some(image::RgbaImage::new(3, 3).into());
+        app.loaded_for_rect = app.image_rect;
+        app
+    }
+
+    #[test]
+    fn reset_zoom_then_step_parks_no_crop() {
+        let dir = test_dir();
+        let mut app = zoomed_app(dir.path());
+        app.reset_zoom();
+        app.next();
+        let (rect, cell_px) = (app.image_rect, app.cell_px);
+        assert!(app.prefetcher.take_resized(0, rect, cell_px).is_none());
+    }
+
+    #[test]
+    fn reset_zoom_shows_fit_from_source() {
+        let dir = test_dir();
+        let mut app = zoomed_app(dir.path());
+        app.reset_zoom();
+        app.load_if_needed();
+        let loaded = app.loaded.as_ref().expect("fit view");
+        assert_ne!(loaded.dimensions(), (3, 3), "the crop must go");
+        assert!(app.fullscreen_decode.is_none());
+    }
+
+    #[test]
+    fn late_fit_decode_keeps_zoom_crop() {
+        let dir = test_dir();
+        let mut app = app_with_files(dir.path(), &["a.png"]);
+        app.image_rect = Rect::new(0, 0, 4, 4);
+        app.enter_fullscreen_selected();
+        app.load_if_needed();
+        app.zoom = 1.25;
+        app.zoom_state.source_for = Some(0);
+        app.loaded = Some(image::RgbaImage::new(3, 3).into());
+        wait_until(|| app.poll_fullscreen());
+        assert_eq!(app.loaded.as_ref().unwrap().dimensions(), (3, 3));
+    }
+
+    #[test]
+    fn panicking_decode_gives_an_error() {
+        let result = super::catch_decode::<()>(|| panic!("boom"));
+        assert!(result.is_err());
+    }
+
+    /// Run the prefetch passes until no job is left and give the paths that reached the decode.
+    #[cfg(feature = "video")]
+    fn decoded_paths(
+        app: &mut crate::app::App,
+        seen: &std::sync::Mutex<Vec<String>>,
+        pass: impl FnOnce(&mut crate::app::App),
+    ) -> Vec<String> {
+        app.prefetcher.invalidate();
+        seen.lock().unwrap().clear();
+        pass(app);
+        wait_until(|| {
+            app.prefetcher.poll();
+            !app.prefetcher.has_jobs()
+        });
+        let mut names = seen.lock().unwrap().clone();
+        names.sort();
+        names
+    }
+
+    #[cfg(feature = "video")]
+    #[test]
+    fn video_and_live_files_skip_the_prefetch() {
+        use crate::scanner::LivePhotos;
+        use std::sync::{Arc, Mutex};
+        use std::time::{Duration, Instant};
+
+        let mut app = app_with(&["a.png", "clip.mp4", "live.jpg", "b.png"]);
+        app.set_live_photos(LivePhotos::from_pairs([(
+            "live.jpg".into(),
+            "live.mov".into(),
+        )]));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let spy = Arc::clone(&seen);
+        app.prefetcher
+            .spy_on_decodes(move |path| spy.lock().unwrap().push(path.display().to_string()));
+
+        let names = decoded_paths(&mut app, &seen, super::super::App::prefetch_neighbors);
+        assert_eq!(
+            names,
+            ["b.png"],
+            "a video and a Live still open in the player"
+        );
+
+        app.gallery.cursor = 1;
+        let names = decoded_paths(&mut app, &seen, super::super::App::pre_decode_hovered);
+        assert!(names.is_empty(), "a hovered video never decodes");
+        app.gallery.cursor = 2;
+        let names = decoded_paths(&mut app, &seen, super::super::App::pre_decode_hovered);
+        assert!(names.is_empty(), "a hovered Live still never decodes");
+
+        // A running slideshow shows the still of a Live Photo, so it decodes.
+        app.slideshow = Some(crate::app::slideshow::Slideshow::new(
+            Duration::from_secs(5),
+            false,
+            Instant::now(),
+        ));
+        let names = decoded_paths(&mut app, &seen, super::super::App::prefetch_neighbors);
+        assert_eq!(names, ["b.png", "live.jpg"]);
+    }
+
+    #[test]
+    fn zoom_reset_then_steps_show_the_fit_again() {
+        use crate::test_support::char_key;
+
+        let dir = test_dir();
+        let mut app = app_with_files(dir.path(), &["a.png", "b.png"]);
+        for path in app.images.clone() {
+            image::RgbaImage::from_fn(200, 200, |x, y| {
+                let center = (50..150).contains(&x) && (50..150).contains(&y);
+                image::Rgba(if center {
+                    [255, 0, 0, 255]
+                } else {
+                    [0, 0, 255, 255]
+                })
+            })
+            .save(path)
+            .unwrap();
+        }
+        app.cell_px = (1, 1);
+        app.image_rect = Rect::new(0, 0, 10, 10);
+        app.enter_fullscreen_selected();
+        app.load_if_needed();
+        wait_until(|| app.poll_fullscreen());
+        let fit = app.loaded.clone().expect("the fit");
+
+        for _ in 0..3 {
+            char_key(&mut app, '+');
+        }
+        app.load_if_needed();
+        wait_until(|| app.poll_source());
+        app.load_if_needed();
+        assert_ne!(app.loaded.as_ref(), Some(&fit), "the crop shows");
+
+        // `0`, `l` and `h` come before the fit decode and before any render pass.
+        char_key(&mut app, '0');
+        char_key(&mut app, 'l');
+        assert_eq!(app.current, 1);
+        wait_until(|| app.poll_fullscreen());
+        char_key(&mut app, 'h');
+        assert_eq!(app.current, 0);
+        if app.fullscreen_decode.is_some() {
+            wait_until(|| app.poll_fullscreen());
+        }
+        assert_eq!(app.loaded.as_ref(), Some(&fit), "h shows the fit");
     }
 }

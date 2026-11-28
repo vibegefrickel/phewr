@@ -165,15 +165,24 @@ impl Prefetcher {
     }
 
     /// Queue the neighbors of `current`, nearest first, in the direction of the last step. The
-    /// entries before `first` are folders and never decode.
-    pub(crate) fn kick(&mut self, current: usize, first: usize, images: &[PathBuf]) {
+    /// entries before `first` are folders and never decode. A file that `skip` names opens in the
+    /// player and never decodes.
+    pub(crate) fn kick(
+        &mut self,
+        current: usize,
+        first: usize,
+        images: &[PathBuf],
+        skip: &dyn Fn(usize) -> bool,
+    ) {
         self.queue.clear();
         if self.last_current != Some(current) {
             self.last_direction = self.last_current.map(|last| current > last);
             self.last_current = Some(current);
         }
         for index in neighbor_order(current, first..images.len(), self.last_direction) {
-            self.ensure_decoding(index, images);
+            if !skip(index) {
+                self.ensure_decoding(index, images);
+            }
         }
     }
 
@@ -195,9 +204,16 @@ impl Prefetcher {
         );
     }
 
-    pub(crate) fn kick_gallery(&mut self, index: usize, images: &[PathBuf]) {
+    pub(crate) fn kick_gallery(
+        &mut self,
+        index: usize,
+        images: &[PathBuf],
+        skip: &dyn Fn(usize) -> bool,
+    ) {
         self.queue.clear();
-        self.ensure_decoding(index, images);
+        if !skip(index) {
+            self.ensure_decoding(index, images);
+        }
     }
 
     pub(crate) fn invalidate(&mut self) {
@@ -231,7 +247,10 @@ impl Prefetcher {
         let decode = Arc::clone(&self.decode);
         let running = RunningJob::start(&self.running);
         rayon::spawn(move || {
-            let image = decode(&path, hint);
+            // A panic counts as a failed decode: the index must leave `pending`.
+            let image =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| decode(&path, hint)))
+                    .unwrap_or(None);
             drop(running);
             #[expect(
                 clippy::let_underscore_must_use,
@@ -247,6 +266,15 @@ impl Prefetcher {
 
     pub(crate) fn has_jobs(&self) -> bool {
         !self.pending.is_empty() || !self.queue.is_empty()
+    }
+
+    /// Replace the decode with a spy that records each path and fails, for tests of the callers.
+    #[cfg(all(test, feature = "video"))]
+    pub(crate) fn spy_on_decodes(&mut self, spy: impl Fn(&Path) + Send + Sync + 'static) {
+        self.decode = Arc::new(move |path, _| {
+            spy(path);
+            None
+        });
     }
 
     #[cfg(test)]
