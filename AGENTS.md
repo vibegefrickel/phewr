@@ -353,7 +353,8 @@ decisions. Read the long form before you change the code that an item names.
   One folder argument is one `read_dir` (`scanner::read_folder`), sorted by `name_key`. The grid
   lists a folder that phewr cannot read, and `Enter` shows the read error. For this reason, a
   listing of the home folder triggers no macOS privacy prompt.
-- **One file argument:** `cli::start_paths` turns it into its folder and a cursor target. A hidden
+- **One file argument:** `cli::start_paths` turns it into its folder and a cursor target. Every
+  file argument becomes an absolute path (`std::path::absolute`), and a symlink keeps its name. A hidden
   file (a name that starts with `.`) stays a plain file list, because the folder scan leaves hidden
   files out. Several
   arguments stay a plain file list without folders and without Live pairs.

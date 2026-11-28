@@ -46,6 +46,10 @@ the queues and `Priority`, and `tuilibr::pictures::jobs::pool` holds the pool of
 - `poll_thumbnails`: the sharp jobs wait until every preview is done. So a cold HEIC grid shows
   all its previews first.
 - A waiting sharp decode does not start while the cache read of its cell runs.
+- A sharp-phase miss or a panic in a job adds the cell to `ThumbnailJobs::failed`. The sharp
+  decode of that cell does not run again until the next folder switch (`park_thumbnails`) or the
+  sort at the end of a scan with several paths (`finalize_scan_order`). The preview job still runs.
+- `run_job` catches a panic of a job and sends a `Miss`, so the slot always frees.
 
 ### Cache reads
 
@@ -102,6 +106,9 @@ the queues and `Priority`, and `tuilibr::pictures::jobs::pool` holds the pool of
 - `mod.rs` holds the state and the rest of the cursor. `worker.rs` holds the thread and the first
   screen.
 - The start delay is 300 ms (`FOLDER_PREFETCH_DELAY`).
+- The `done` set holds the `RestKey` (the folder and the grid size), not the folder alone. After a
+  zoom or a resize, a rest on the same folder starts a new prefetch. The set has one entry per
+  folder and size, and nothing prunes it.
 - The prefetch decodes on the global rayon pool, and its libheif decode counts in the share. On
   2026-11-03, a pool of 2 threads of its own gave the same grid time as main (2009 ms against
   2004 ms, median of 10 interleaved runs, `03-landscape` during `01-mixed-big`). One libheif tile
