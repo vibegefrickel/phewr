@@ -88,7 +88,7 @@ loops stay in `kitty_output/`.
 ### The frame engine
 
 `tuilibr::pictures::kitty::screen` is the frame engine of the shared picture module (phase 2 of
-the picture plan). It holds `Placements`, `Screen`, `Update`, `Placing` and `Layer`.
+the picture plan). It holds `Placements`, `Screen`, `Update` and `Layer`.
 
 - The app puts the places of a frame into `Placements`: `place`, `place_under` (below the cell
   grounds), `place_over` (a preview that keeps its place while its sharp picture
@@ -98,9 +98,7 @@ the picture plan). It holds `Placements`, `Screen`, `Update`, `Placing` and `Lay
   the changed placements, and the trim of the budget.
 - Each place has its own placement id. An unchanged place keeps its id, and a moved place takes a
   free id of its picture. The first place of a new picture goes out as one `a=T` with `p=`.
-- `Placing::Changed` (the default) sends only a new or a moved placement. `Placing::EveryFrame`
-  places every picture on each flush (`with_placing`). youtr uses it until
-  phase 5 of the plan.
+- A flush sends only a new or a moved placement.
 - `Screen` holds `TerminalImages` (`App::screen`), the ids after a clear (`maybe_stored`) and
   the pictures to send again after a focus gain (`focus_gained`).
 - A started `Update` always ends its synchronized update. Its `Drop` writes `ESC 8` and

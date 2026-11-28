@@ -481,8 +481,8 @@ fn loop_over_budget_keeps_still() {
     assert!(app.screen.stored_bytes() <= app.screen.budget());
 }
 
-/// The jobs that the player starts now, in grid order. The tickets go, and their cells count
-/// as running.
+/// The jobs that the player starts now, in grid order. The tickets go, so the next `start_jobs`
+/// fails their cells for this visit.
 fn started_jobs(app: &mut App) -> Vec<usize> {
     let mut started = Vec::new();
     app.grid_loops.player.start_jobs(|ticket| {
