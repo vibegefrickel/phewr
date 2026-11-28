@@ -97,7 +97,12 @@ Files at run time:
   One start note (`Config::start_note`) in the omnibox names the problems.
 - State (the remembered zoom levels): `~/.local/state/phewr/state.toml`, or
   `$XDG_STATE_HOME/phewr/state.toml`. `tuilibr::files::write_atomic` writes it through a temp file
-  `.<name>.<pid>.<seq>.tmp`.
+  `.<name>.<pid>.<seq>.tmp`. Each write holds an exclusive lock on the sidecar `state.toml.lock`
+  around the read and the rename, so two phewr processes lose no update. If the lock fails, phewr
+  writes without it.
+- Panic log: `~/.local/state/phewr/panic.log`, or `$XDG_STATE_HOME/phewr/panic.log`. phewr writes
+  it only after a panic on a thread other than the main thread (`tuilibr::log_file::CappedLog`,
+  10 MiB).
 - Thumbnail cache: `~/.cache/phewr/`, or `$XDG_CACHE_HOME/phewr/` (since 2026-11-20, before
   `~/Library/Caches/phewr/`), QOI files and the `.loop` files of the grid loops, pruned at 512 MB.
   Without a usable `HOME`, the cache goes to `<temp>/phewr-cache`. The folders come from
@@ -121,6 +126,12 @@ Files at run time:
 - **A dropped `Result` is a decision.** Each `let _ = ...` carries an
   `#[expect(clippy::let_underscore_must_use, reason = "...")]` that says why the error does not
   matter.
+- **A worker panic never reaches the screen.** `main` always builds the global rayon pool with a
+  `panic_handler` that does nothing (`pool_builder`), and `--threads` only sets `num_threads`. A
+  panic in `rayon::spawn` therefore does not abort the process. `install_panic_hook_with` sends a
+  worker panic to `panic.log`. A main thread panic releases the terminal, deletes the pictures
+  (`install_panic_exit`) and exits with 101. A job that panics sends no result by itself, so each
+  decode job catches the unwind and sends a failed result.
 - **No output on stdout or stderr while the TUI runs.** A stray `eprintln!` breaks the screen.
   Only the CLI checks before the TUI starts print, behind an `#[expect(clippy::print_stderr)]`.
 - **No `unsafe`.** The crate denies `unsafe_code`.
@@ -336,11 +347,14 @@ decisions. Read the long form before you change the code that an item names.
   One folder argument is one `read_dir` (`scanner::read_folder`), sorted by `name_key`. The grid
   lists a folder that phewr cannot read, and `Enter` shows the read error. For this reason, a
   listing of the home folder triggers no macOS privacy prompt.
-- **One file argument:** `cli::start_paths` turns it into its folder and a cursor target. Several
+- **One file argument:** `cli::start_paths` turns it into its folder and a cursor target. A hidden
+  file (a name that starts with `.`) stays a plain file list, because the folder scan leaves hidden
+  files out. Several
   arguments stay a plain file list without folders and without Live pairs.
 - **yazi reveal, marks and `--cwd-file`:** all run after `Session::restore` of `tuilibr::terminal`. The marks
   become the selection of the yazi that started phewr, through the plugin `phewr-select`. Each
-  `ya` call gets at most 1 s (`YA_TIMEOUT`). Tests pass a closure and never start `ya`. `--cwd-file` writes
+  `ya` call gets at most 1 s (`YA_TIMEOUT`). If the call times out or exits with a status other
+  than 0, phewr deletes the list file. Tests pass a closure and never start `ya`. `--cwd-file` writes
   `App::gallery_dir` without a newline.
 - **Status notes and the omnibox:** the note lives in `LoopState`, not in `App`. The next key press
   or mouse button press clears it. A scan read error lives in `App::scan_error`. The omnibox of the
@@ -494,7 +508,9 @@ Most code of this section lives in `tuilibr::pictures`, and a change of it goes 
   step: run `parallel_copy_matches_stream` and a byte comparison on real files.
 - **`image` decoders:** the `image` crate has only the decoders that
   `tuilibr::pictures::decode::extensions` lists. If you add a format to these lists, add the `image`
-  feature too.
+  feature in `../tuilibr/Cargo.toml`. The `image` dependency of phewr has `default-features =
+  false` and gives only the pixel types. Cargo feature unification gives phewr the codecs of
+  tuilibr.
 - **Embedded HEIC thumbnails** (phewr code: `sharp_job_waits` in `app/thumbnails/mod.rs`, the emit in `kitty_output/grid/mod.rs`): a cold HEIC cell shows its embedded thumbnail first, then the
   sharp decode. The thumbnail must have the same `irot` and `imir` as the primary image. A
   preview never goes into the disk cache. The sharp jobs of libheif files wait until every

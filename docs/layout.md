@@ -11,8 +11,9 @@ This page holds the full module map of `src/`. `AGENTS.md` ("Layout") holds the 
   (`video::find_session_tools`), the CLI checks, the terminal
   session and the start of the run loop. `main` is a thin shell. `check_paths`,
   `apply_cli_overrides`, the start query (`tuilibr::terminal::start::query`, `Start`, `query_with`
-  in the tests), `delete_pictures`, `install_panic_exit` and `prepare_app` hold the logic with
-  tests.
+  in the tests), `delete_pictures`, `install_panic_exit`, `pool_builder` (the global rayon pool
+  with its `panic_handler`), `log_worker_panic` (the worker panics to `panic.log`) and
+  `prepare_app` hold the logic with tests.
 - `cli.rs`: the clap arguments (`Cli`), the value parsers of `--threads` and `--interval`, the
   start directory and `write_cwd_file` (the folder of the grid for `--cwd-file`).
 - The terminal session (raw mode, the alternate screen, the mouse modes), the start query and the
@@ -60,7 +61,8 @@ This page holds the full module map of `src/`. `AGENTS.md` ("Layout") holds the 
   of each job (`run_caught`, `load_or_decode`) and `start_loop_jobs`. The player of tuilibr keeps
   the loops, the jobs and the budget.
   `loop_source` gives the file of a loop: the motion of a Live Photo still, else the file itself.
-- `yazi.rs`: the reveal of the last file in yazi. The PATH lookup is
+- `yazi.rs`: the reveal of the last file in yazi and the marks as the yazi selection. A failed or
+  timed-out `ya` call deletes the list file. The PATH lookup is
   `tuilibr::programs::find_on_path`.
 - `app/`: `App`, the whole view state. `mod.rs` holds the struct, its fields and its
   construction. One file per topic: `info_panel.rs` (`view_file`, the
