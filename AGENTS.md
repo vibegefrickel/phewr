@@ -303,9 +303,15 @@ decisions. Read the long form before you change the code that an item names.
   paused slideshow loops the clip (also a clip that the slideshow played one time,
   `App::replay_after_toggle`). A resume lets a one-time run play on, and a loop plays one time
   from its start and moves on. Without the terminal player, the grid shows while the window
-  plays, and a quit stops the slideshow.
+  plays, and a quit stops the slideshow. If an overlay drops the exit of a slideshow window, the
+  slideshow pauses, and in the grid it stops. A running slideshow never stays in the grid without
+  a window that holds it (`slideshow_tick`). A failed decode of a still does not hold the
+  slideshow. The start of a slideshow drops a looping player, so the slideshow plays the clip one
+  time. The interval at start is limited to 0.5 s to 600 s, and NaN gives 0.5 s.
 - **mpv steps and window:** `l` and `h` in mpv exit with 10 and 11, and phewr steps from the file
-  that mpv played. A neighbor video opens in a new mpv window. The window returns to the view
+  that mpv played. phewr follows the window by the path of its list entry, not by the index, and
+  a folder switch forgets the window. The failure note names the file that mpv played, so for a
+  Live Photo it names the motion. A neighbor video opens in a new mpv window. The window returns to the view
   that opened it: the grid stays the grid, and a running slideshow keeps the still of a Live
   Photo behind the window. `p` in the player view keeps that view for every view that opened the player, also
   the grid (`request_video_window_from_player`): the last frame stays while the window plays, the

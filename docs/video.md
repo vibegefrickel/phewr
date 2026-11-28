@@ -273,7 +273,12 @@ See `tuilibr/docs/pictures.md`.
 - A slideshow window (`Playback::Once`) gets the IPC socket `mpv-<pid>-<n>.sock` in the
   thumbnail cache directory, else in `$TMPDIR/phewr`. Each window has its own socket, and the
   path stays below 100 bytes. The runner removes a stale socket before the start and the socket
-  after the exit.
+  after the exit. If phewr cannot make the folder of the socket or remove a stale socket, mpv
+  starts without `--input-ipc-server`. The slideshow then reads only the exit code, so a quit
+  with the code 0 counts as the end of the file.
+- `App::poll_video_window` returns `WindowExit { code, path, played }`. `path` is the list entry
+  of the window, for the note at the end of the list. `played` is the file that mpv played, for
+  the note of a failed playback: the motion of a Live Photo, else the entry itself.
 - The reader thread tries to connect for 2 s, because mpv creates the socket after its start. A
   clip that ends before the connect, or a quit in the first 20 ms, gives no reason and continues.
 - mpv 0.41 sends `{"event":"end-file","reason":"eof"}` at the natural end and
