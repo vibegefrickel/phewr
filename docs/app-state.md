@@ -196,3 +196,13 @@ The probe at the start or the config picks the path (`Loops` in `KittyBackend`).
 - `pre_decode_hovered` (the hover decode) passes the size hint. Without it, the decode came back
   at full size, and `take_resized` scaled a 24 MP frame on the UI thread. This took 50 ms to
   70 ms.
+- The hover decode and the neighbor prefetch skip the files that open in the player
+  (`App::skips_prefetch`): videos, Live stills and animated files. A Live still in an advancing
+  slideshow still decodes, because the slideshow shows the still first.
+- `park_shown_image` stores no image while the zoom state is dirty. A zoom back to 1.0 therefore
+  never puts a zoom crop into the prefetch cache. Until the fit decode arrives, `load_if_needed`
+  builds the fit from the zoom source.
+- `poll_fullscreen` keeps the zoom crop when the zoom is above 1.0 and the source of the file
+  exists. A late fit decode does not replace it.
+- Each prefetch, fullscreen and zoom source decode catches a panic (`catch_unwind`) and sends a
+  decode error. The prefetch index then counts as failed and does not stay pending.
