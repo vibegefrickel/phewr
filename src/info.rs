@@ -173,7 +173,7 @@ pub(crate) fn date_taken(path: &Path) -> Option<String> {
         i8::try_from(date.day).ok()?,
         i8::try_from(date.hour).ok()?,
         i8::try_from(date.minute).ok()?,
-        i8::try_from(date.second).ok()?,
+        0,
         0,
     )
     .ok()?;
@@ -318,6 +318,12 @@ mod tests {
         assert_eq!(date_of("zero.jpg", &[zero]), None, "an unset camera clock");
         let month = ascii(Tag::DateTime, "2024:13:45 25:61:00");
         assert_eq!(date_of("month.jpg", &[month]), None);
+        let leap = ascii(Tag::DateTime, "2016:12:31 23:59:60");
+        assert_eq!(
+            date_of("leap.jpg", &[leap]).as_deref(),
+            Some("2016-12-31 23:59"),
+            "a leap second"
+        );
     }
 
     #[test]

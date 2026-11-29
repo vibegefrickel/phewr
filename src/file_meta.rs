@@ -85,11 +85,39 @@ pub(crate) fn read(path: &Path) -> FileMeta {
 fn status_size(path: &Path) -> Option<(u32, u32)> {
     #[cfg(all(feature = "sips", target_os = "macos"))]
     if decode::Route::for_path(path) == decode::Route::Sips {
-        // shortcut: the embedded JPEG can be smaller than the RAW, and the info pane shows the real size.
+        if let Some(size) = psd_size(path) {
+            return Some(size);
+        }
+        // shortcut: the RAW size can be the size of the embedded preview, and the info pane shows the real size.
         return tuilibr::pictures::shape::shown_size(path).or_else(|| decode::dimensions(path));
     }
     // `shown_size` ignores the HEIF crop (`clap`), and libheif applies it.
     decode::dimensions(path)
+}
+
+/// The size from the PSD header, because the embedded JPEG of a PSD is a thumbnail of 160 px.
+#[cfg(all(feature = "sips", target_os = "macos"))]
+fn psd_size(path: &Path) -> Option<(u32, u32)> {
+    use std::io::Read;
+    if !path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("psd"))
+    {
+        return None;
+    }
+    let mut header = [0_u8; 26];
+    std::fs::File::open(path)
+        .ok()?
+        .read_exact(&mut header)
+        .ok()?;
+    if &header[..4] != b"8BPS" {
+        return None;
+    }
+    let word = |at: usize| {
+        u32::from_be_bytes([header[at], header[at + 1], header[at + 2], header[at + 3]])
+    };
+    let (height, width) = (word(14), word(18));
+    (width > 0 && height > 0).then_some((width, height))
 }
 
 /// True for every video, with or without `ffprobe` and a probe.
@@ -204,7 +232,12 @@ pub(crate) const fn whole_seconds(seconds: f64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{FileMeta, VideoMeta, format_in, format_local, format_motion, read, whole_seconds};
+    #[cfg(all(feature = "sips", target_os = "macos"))]
+    use super::psd_size;
+    use super::{
+        FileMeta, VideoMeta, format_in, format_local, format_motion, read, status_size,
+        whole_seconds,
+    };
     use image::RgbImage;
     use tuilibr::time::{LengthStyle, media_length};
 
@@ -368,5 +401,47 @@ mod tests {
             "1:02:05 \u{b7} 25 fps \u{b7} SDR \u{b7} 1.0 KB"
         );
         assert_eq!(FileMeta::default().describe(), "");
+    }
+
+    /// Writes a PSD header with the given signature and size.
+    #[cfg(all(feature = "sips", target_os = "macos"))]
+    fn write_psd(path: &std::path::Path, signature: [u8; 4], width: u32, height: u32) {
+        let mut bytes = Vec::from(signature);
+        bytes.extend_from_slice(&[0, 1]);
+        bytes.extend_from_slice(&[0; 6]);
+        bytes.extend_from_slice(&[0, 3]);
+        bytes.extend_from_slice(&height.to_be_bytes());
+        bytes.extend_from_slice(&width.to_be_bytes());
+        bytes.extend_from_slice(&[0, 8, 0, 3]);
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    #[cfg(all(feature = "sips", target_os = "macos"))]
+    fn status_size_reads_the_psd_header() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("big.PSD");
+        write_psd(&path, *b"8BPS", 6000, 4000);
+        assert_eq!(status_size(&path), Some((6000, 4000)));
+    }
+
+    #[test]
+    #[cfg(all(feature = "sips", target_os = "macos"))]
+    fn psd_size_refuses_a_bad_header() {
+        let dir = tempfile::tempdir().unwrap();
+        let bad = dir.path().join("bad.psd");
+        write_psd(&bad, *b"XXXX", 6000, 4000);
+        assert_eq!(psd_size(&bad), None, "a bad signature");
+        let short = dir.path().join("short.psd");
+        std::fs::write(&short, b"8BPS").unwrap();
+        assert_eq!(psd_size(&short), None, "a short file");
+    }
+
+    #[test]
+    fn status_size_of_a_png_is_its_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.png");
+        image::RgbaImage::new(7, 5).save(&path).unwrap();
+        assert_eq!(status_size(&path), Some((7, 5)));
     }
 }
