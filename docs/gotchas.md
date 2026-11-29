@@ -282,7 +282,10 @@ This page holds the long form of each gotcha in `AGENTS.md`. Each item names the
   badge style (black on gray, bold), like the badge at the bottom right. The row shows no key
   hints. At the right, it shows the facts of the selected file (`file_meta.rs`): the size, the file size, the format, the date and, for a video, the
   length, the frame rate and the HDR curve. A thread reads them (`app/meta.rs`, one read at a
-  time, 256 entries), so a cursor move never waits. A status note, a question, an error, the
+  time, 256 entries), so a cursor move never waits. The size runs no `sips` (`status_size`): a
+  PSD reads its file header, a camera RAW takes the size of its embedded JPEG (it can be the
+  preview size, the info pane shows the real size), and every other file takes
+  `decode::dimensions`, so a HEIC shows its cropped size. A status note, a question, an error, the
   search line and a row too narrow for both hide the facts. A video takes its facts from the
   probe cache of the thumbnail job.
 
