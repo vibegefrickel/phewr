@@ -2,17 +2,17 @@
 
 ## Handoff
 
-- Date: 2026-11-28
-- Commit: 79ec9a8 (tuilibr `3fa33da` holds the panic handler of the cache-read pool)
-- Done: the audit of 2026-11-28 found 20 findings and 6 smaller ones. Five auto-review workers fixed all 26 (`a31839c`, `45fa5a4`, `b199b6e`, `4d31bc2`, `41e5782`), each with a docs commit. "Done" holds the list.
-- Done: `79ec9a8` adds three tests for the open points of the audit and `cargo update`. tuilibr `3fa33da` commits `pool.rs` with its test.
-- Open (user): push phewr (12 commits ahead) and tuilibr (1 commit ahead). Push tuilibr first.
-- Open (user): the rest of the test run with the installed build, as before: step 14 points 3 to 8, herdr Part 2, Shift+wheel, the loss limit, the phase 7 scenarios. Also try the audit fixes by hand: a slideshow over a broken JPEG, `?` during a slideshow mpv window, `+` `0` `l` `h` in the fullscreen view, the info pane in a RAW folder, and an 80x5 terminal.
-- Open (known limit): if the yazi plugin `phewr-select` is missing, `ya emit plugin` still exits with 0, so the list file of the marks stays in `$TMPDIR`. phewr cannot detect this.
-- Done (uncommitted): phewr follows the four lean merges of tuilibr (up to `afaab03`). One test uses `LazyEntry::load`, and four doc lines name the shared HDR math and the cube temp file. The docs name the v5 cubes of tuilibr `0f9ec79` (the stream primaries in each cube name).
-- Done (uncommitted): `src/file_meta.rs` reads the status row size with `decode::dimensions` first, so a cropped HEIC and a RAW show their real size.
-- Health: `just check` passes on Rust 1.100.0 against tuilibr `88b5591` with a clean tuilibr tree (746 tests, 723 lean).
-- Open (user): push tuilibr before phewr. The review of `79ec9a8` and `3fa33da` found nothing. No workers, no worktrees, no stashes.
+- Date: 2026-11-29
+- Commit: 63ba7f1 (tuilibr `232d87e`)
+- Done: phewr follows every tuilibr merge up to `232d87e`. One test uses `LazyEntry::load`. The docs name the shared HDR math, the v5 cubes with the stream primaries, `thumbnail-v24`, `loop-v2` and the age-only prune.
+- Done: the status row shows the cropped size of a HEIC (`4045b97`). The fix of audit finding 1 (uncommitted) keeps the embedded JPEG size for the sips route, so a RAW runs no 5 s `sips` call.
+- Done: the audit of 2026-11-29 (four reviewers) found 20 findings. Finding 1 is fixed. "Now" lists the other 19.
+- Open (agent): the audit findings in "Now", 2 to 8 first, then 9 and 10.
+- Open (user): commit `src/file_meta.rs` and this file. Push tuilibr (32 commits ahead) before phewr (2 commits ahead).
+- Open (user): decide finding 19 (delete the migration code for the old cache folder and the old state form).
+- Open (user): the rest of the test run with the installed build: step 14 points 3 to 8, herdr Part 2, Shift+wheel, the loss limit, the phase 7 scenarios. Also try a slideshow over a broken JPEG, `?` during a slideshow mpv window, `+` `0` `l` `h` in the fullscreen view, the info pane in a RAW folder, and an 80x5 terminal.
+- Open (known limit): if the yazi plugin `phewr-select` is missing, `ya emit plugin` still exits with 0, so the list file of the marks stays in `$TMPDIR`.
+- Health: `just check` passes on Rust 1.100.0 against tuilibr `232d87e` (746 tests, 723 lean). No workers, no worktrees, no stashes.
 
 Main goal: **phewr is a speed-focused viewer for all common image and video formats in the terminal, with full mouse support.**
 
@@ -34,7 +34,32 @@ State of the main goal (2026-11-09):
 
 ## Now
 
-phewr has no active batch (2026-11-20).
+The audit of 2026-11-29. Each item names the file, the case and the smallest fix. Finding 1 (the 5 s `sips` run of the status row) is fixed.
+
+Should fix:
+
+2. `?` over a playing clip spins the run loop at 0 ms (`run_loop/mod.rs:309`). Use the frame clock only while the help is closed: `app.video.as_ref().filter(|_| !app.help_visible)`. Check the wait in `help_popup_holds_player`.
+3. A meta or info read that panics starts again every 10 ms (`app/meta.rs:170`, `:186`). On `Disconnected`, cache an empty `FileMeta` or `ImageInfo` for the path.
+4. Home on the first file or End on the last file blanks the picture (`keys/fullscreen.rs:47-50`, `keys/video.rs:26-29`). Remove the `graphics_delete_all()` call from both arms.
+5. The prefetch never decodes a neighbor again after the box grows (Tab, `B`, slideshow start, `prefetch/mod.rs:227-233`). In `ensure_decoding`, decode an entry again when its target does not cover `target_hint`.
+6. A cold-probed video gets no new prestart after a box change (`video_handoff/prestart/mod.rs:173-181`). Ask `decoder.cached_probe(path)` first in `probe_ready`.
+7. `q` in the fullscreen view puts the grid cursor back on the opened file, not the current file (`app/fullscreen.rs:92-98`). Move `focus_gallery_on_current` into `App` and call it in `enter_gallery`.
+8. The EXIF zero date shows as `0000-00-00 00:00` (`info.rs:155-159`). Build a `jiff::civil::DateTime` and add `.ok()?`, with a test.
+9. Queued thumbnail jobs of an old zoom level still decode (`app/thumbnails/mod.rs:115-123`, `:381-423`). Give each job an `Arc<AtomicU32>` of the generation and return early in `run_job`.
+10. No test covers the "main thread exits, worker logs" decision of the panic hook (`main.rs:77-96`). Move the check into `exits_on_panic(name)` and test three names.
+
+Nice to have:
+
+11. The fullscreen and player position counts the folders (`ui/status/mod.rs:65-70`, `:162-169`). Use `current - first_file() + 1` and `file_count()`.
+12. Esc in the search moves the cursor to the top (`app/scan.rs:143-149`). Keep the selected index.
+13. `p` on a folder named `clips.mp4` leaves an mpv request set (`app/video.rs:370-381`). Start `opens_in_player` with `!self.is_folder(index) &&`.
+14. AGENTS.md:332, `docs/layout.md:47` and `docs/live-photos.md:240`, `:297` describe a prestart in the fullscreen view. Only the grid rest prestarts.
+15. The mpv socket tests depend on timing (`mpv.rs:494-510`). Let the shell wait for a marker file.
+16. Delete `SharedImageList::replace_all` (`image_list.rs:159-170`): no reader.
+17. Delete `GridLoops::last_panic` and `run_noting_panic` (`app/grid_loops/`): `panic.log` has the panic.
+18. Delete `sync_grid_icons_to` (`kitty_output/grid_icons/mod.rs:169-174`): a copy of `emit_new_thumbnails_to`.
+19. (decision of the maintainer) Delete `remove_legacy_temps`, `adopt_old_cache` and `ZoomValue::Rows` (`config/state.rs`, `app/disk_cache/`).
+20. A failed source decode still lets the zoom rise to 16x (`app/zoom.rs:56-67`). Return when `source_failed == Some(current)`.
 
 ## Next
 

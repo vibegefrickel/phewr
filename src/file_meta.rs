@@ -76,10 +76,20 @@ pub(crate) fn read(path: &Path) -> FileMeta {
         meta.date = modified;
         return meta;
     }
-    // `shown_size` ignores the HEIF crop and gives the preview size of a RAW, so it only falls back.
-    meta.size = decode::dimensions(path).or_else(|| tuilibr::pictures::shape::shown_size(path));
+    meta.size = status_size(path);
     meta.date = info::date_taken(path).or(modified);
     meta
+}
+
+/// The size for the status row, without a `sips` run: `sips` takes about 5 s on a CR2 or RAF.
+fn status_size(path: &Path) -> Option<(u32, u32)> {
+    #[cfg(all(feature = "sips", target_os = "macos"))]
+    if decode::Route::for_path(path) == decode::Route::Sips {
+        // shortcut: the embedded JPEG can be smaller than the RAW, and the info pane shows the real size.
+        return tuilibr::pictures::shape::shown_size(path).or_else(|| decode::dimensions(path));
+    }
+    // `shown_size` ignores the HEIF crop (`clap`), and libheif applies it.
+    decode::dimensions(path)
 }
 
 /// True for every video, with or without `ffprobe` and a probe.
