@@ -92,8 +92,8 @@ the queues and `Priority`, and `tuilibr::pictures::jobs::pool` holds the pool of
 - The module has no default folder. phewr gets its folder from `config::Paths` (on
   `tuilibr::dirs::AppDirs`): `~/.cache/phewr`. The prune refuses a folder that holds a
   subfolder.
-- The loop file code is in `tuilibr::pictures::motion::loop_file`. phewr has no loop file code in
-  `app/disk_cache/`. The file is `<hash>.loop`. It holds QOI frames with their times.
+- The loop file code is in `tuilibr::pictures::motion::loop_file`, and phewr has none. The file
+  is `<hash>.loop`. It holds QOI frames with their times.
 - The magic of a loop file is `PHEWRLP1`. The key version is `<app>-loop-v2`, and `app_name()`
   gives `phewr-loop-v2`. Each version change makes every loop miss one time. Change the version in tuilibr
   when the loop output changes.

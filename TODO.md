@@ -3,15 +3,18 @@
 ## Handoff
 
 - Date: 2026-11-29
-- Commit: 90480ff (tuilibr `232d87e`)
-- Done (uncommitted): all 20 findings of the audit of 2026-11-29. "Done" holds the list.
-- Done (uncommitted): finding 19 as the maintainer decided: `adopt_old_cache`, `remove_legacy_temps`, `Paths::home` and the module `app/disk_cache/` are gone. `ZoomValue::Rows` stays.
-- Open (user): before the commit, make sure that no other Mac has `~/Library/Caches/phewr` or `state.toml.<pid>.tmp` files. phewr no longer moves or deletes them.
-- Open (user): commit the 37 files. Push tuilibr (32 commits ahead) before phewr.
-- Open (user): try by hand: `?` over a playing clip (CPU stays low), Home on the first file, `q` after steps in the fullscreen view, Esc in a search, Tab during a slideshow (the next slides load warm), and a RAW folder (the status row shows the size at once).
-- Open (user): the rest of the test run with the installed build: step 14 points 3 to 8, herdr Part 2, Shift+wheel, the loss limit, the phase 7 scenarios.
+- Commit: 93c9873 (tuilibr `60f8cd3`)
+- Done: phewr follows every tuilibr merge up to `60f8cd3` (thumbnail-v24, loop-v2, v5 cubes, shared HDR math).
+- Done: the audit of 2026-11-29 found 20 findings, all fixed in `920bfbc` (list in "Done"). Finding 19: the cache migration is gone, `ZoomValue::Rows` stays.
+- Done: the review of `920bfbc` found 4 small findings. The worker `fix-status-size` fixed 3 (`7693c08`: the PSD header size, the leap second date, tests for `status_size`). The stale line in `docs/app-state.md` is fixed (uncommitted).
+- Open (agent): nothing from this session.
+- Open (user): commit `docs/app-state.md` and this file. Push tuilibr before phewr.
+- Open (user): make sure that no other Mac has `~/Library/Caches/phewr`: phewr no longer moves it.
+- Open (user): try by hand: `?` over a playing clip, Home on the first file, `q` after steps, Esc in a search, Tab during a slideshow, a RAW and a PSD folder (the status row shows the size at once).
+- Open (user): the rest of the test run: step 14 points 3 to 8, herdr Part 2, Shift+wheel, the loss limit, the phase 7 scenarios.
 - Open (known limit): if the yazi plugin `phewr-select` is missing, `ya emit plugin` still exits with 0, so the list file of the marks stays in `$TMPDIR`.
-- Health: `just check` passes on Rust 1.100.0 against tuilibr `232d87e` (745 tests, 722 lean). No workers, no worktrees, no stashes.
+- Open (known limit): a RAW shows the size of its embedded JPEG in the status row (`shortcut:` in `status_size`). The info pane shows the real size.
+- Health: `just check` passes (merge check of `7693c08`, tuilibr `60f8cd3`). No workers, no stashes.
 
 Main goal: **phewr is a speed-focused viewer for all common image and video formats in the terminal, with full mouse support.**
 
