@@ -231,6 +231,22 @@ fn fullscreen_shows_name_and_position() {
     assert_hides(&screen, "\u{256d}");
 }
 
+/// The fullscreen view never shows a folder, so the position counts only the files.
+#[test]
+fn fullscreen_position_skips_folders() {
+    let mut app = app_with(&["sub", "a.jpg", "b.jpg"]);
+    app.folder_count = 1;
+    app.mode = ViewMode::Fullscreen;
+    app.current = 1;
+    app.loaded = Some(RgbaImage::new(30, 20).into());
+    let screen = render(&mut app, None, 100, 30);
+    assert_eq!(
+        status_parts(&screen),
+        ["FULLSCREEN", "a.jpg [1/2]"],
+        "{screen}"
+    );
+}
+
 #[test]
 fn fullscreen_shows_zoom() {
     let mut app = app_with(&["a.jpg"]);

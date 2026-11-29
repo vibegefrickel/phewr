@@ -167,7 +167,12 @@ impl App {
                 self.needs_render = true;
             }
             Err(TryRecvError::Empty) => {}
-            Err(TryRecvError::Disconnected) => self.meta.in_flight = None,
+            // A read that panicked gives no facts, and the cache keeps the next poll from a retry.
+            Err(TryRecvError::Disconnected) => {
+                let path = path.clone();
+                self.meta.cache.put(path, FileMeta::default());
+                self.meta.in_flight = None;
+            }
         }
     }
 
@@ -183,7 +188,12 @@ impl App {
                 self.needs_render = true;
             }
             Err(TryRecvError::Empty) => {}
-            Err(TryRecvError::Disconnected) => self.meta.info_in_flight = None,
+            Err(TryRecvError::Disconnected) => {
+                let info = ImageInfo::name_only(path);
+                let path = path.clone();
+                self.info_cache.put(path, info);
+                self.meta.info_in_flight = None;
+            }
         }
     }
 
@@ -454,32 +464,19 @@ mod tests {
     }
 
     #[test]
-    fn disconnected_read_starts_again() {
-        use std::sync::mpsc;
-
-        let dir = tempfile::tempdir().unwrap();
+    fn failed_reads_start_no_retry() {
+        let dir = crate::test_support::test_dir();
         let mut app = app_with_files(dir.path(), &["a.png"]);
-        let path = app.view_file().unwrap();
+        let path = app.images[0].clone();
+        let (_, meta) = std::sync::mpsc::channel();
+        let (_, info) = std::sync::mpsc::channel();
+        app.meta.in_flight = Some((path.clone(), meta));
+        app.meta.info_in_flight = Some((path.clone(), info));
 
-        // A thread that ended without sending leaves the receiver disconnected.
-        let receiver = mpsc::channel::<crate::file_meta::FileMeta>().1;
-        app.meta.in_flight = Some((path.clone(), receiver));
         app.poll_meta();
-        assert!(
-            app.meta.in_flight.is_none(),
-            "the failed read is cleared without caching"
-        );
-        assert!(app.meta_line().is_none(), "no facts were stored");
-
-        app.request_meta();
-        assert!(
-            app.meta.in_flight.as_ref().is_some_and(|(p, _)| *p == path),
-            "a new read starts for the same file"
-        );
-        wait_until(|| {
-            app.poll_meta();
-            !app.meta_pending()
-        });
-        assert!(app.meta_line().is_some());
+        assert!(app.meta.in_flight.is_none());
+        assert!(app.meta.info_in_flight.is_none());
+        assert!(app.meta.cache.contains(&path));
+        assert!(app.info_cache.contains(&path));
     }
 }

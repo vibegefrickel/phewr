@@ -490,11 +490,19 @@ mod tests {
         assert!(!socket.exists());
     }
 
-    /// Run a shell that lives 0.5 s as the program, with `line` served on the socket.
+    /// Run a shell as the program, with `line` served on the socket. The shell exits after the
+    /// reader connected (the marker file), at most after 10 s, so no timing decides the test.
     fn run_shell_with_socket(line: &'static str) -> (Option<i32>, bool) {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("m.sock");
-        let args = [OsString::from("-c"), OsString::from("sleep 0.5")];
+        let marker = dir.path().join("served");
+        let wait =
+            "i=0; while [ ! -e \"$0\" ] && [ \"$i\" -lt 1000 ]; do sleep 0.01; i=$((i+1)); done";
+        let args = [
+            OsString::from("-c"),
+            OsString::from(wait),
+            marker.clone().into_os_string(),
+        ];
         let exit = SystemRunner
             .spawn(Path::new("/bin/sh"), &args, Some(&socket))
             .unwrap();
@@ -503,6 +511,7 @@ mod tests {
         let server = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             io::Write::write_all(&mut stream, line.as_bytes()).unwrap();
+            std::fs::write(&marker, b"").unwrap();
         });
         let code = exit.recv_timeout(Duration::from_secs(10)).unwrap();
         server.join().unwrap();

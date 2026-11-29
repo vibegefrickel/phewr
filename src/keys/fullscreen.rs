@@ -44,9 +44,11 @@ pub(crate) fn handle_fullscreen_key(app: &mut App, key: KeyEvent) -> io::Result<
         KeyCode::Left | KeyCode::Right | KeyCode::Char('h' | 'j' | 'k' | 'l') => {
             step_key(app, key.code);
         }
+        // On the first or last file, the jump does nothing, and the deleted picture must draw again.
         KeyCode::Home | KeyCode::End => {
             app.graphics_delete_all()?;
             step_key(app, key.code);
+            app.needs_render = true;
         }
         _ => {}
     }
@@ -78,6 +80,17 @@ mod tests {
         (app.zoom - 1.0).abs() < f64::EPSILON
     }
 
+    /// `q` puts the grid cursor on the file that the view showed last, like `q` in the player.
+    #[test]
+    fn back_to_grid_follows_the_steps() {
+        let mut app = fullscreen_app(4, 1);
+        char_key(&mut app, 'l');
+        char_key(&mut app, 'l');
+        char_key(&mut app, 'q');
+        assert_eq!(app.mode, ViewMode::Gallery);
+        assert_eq!(app.gallery.selected_index(), Some(3));
+    }
+
     #[test]
     fn arrows_step_through_photos() {
         let mut app = fullscreen_app(4, 1);
@@ -97,6 +110,12 @@ mod tests {
         press(&mut app, KeyCode::Home);
         assert_eq!(app.current, 0);
         assert_eq!(app.mode, ViewMode::Fullscreen);
+        app.needs_render = false;
+        press(&mut app, KeyCode::Home);
+        assert!(
+            app.needs_render,
+            "Home on the first file draws the deleted picture again"
+        );
     }
 
     #[test]

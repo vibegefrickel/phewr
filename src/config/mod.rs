@@ -14,7 +14,7 @@ use tuilibr::pictures::kitty::Loops;
 mod state;
 
 use state::read_state;
-pub(crate) use state::{StateChange, StateWriter, remove_legacy_temps};
+pub(crate) use state::{StateChange, StateWriter};
 #[cfg(test)]
 pub(crate) use state::{load_folder_zoom, load_global_zoom, save_visible_rows};
 
@@ -107,8 +107,6 @@ pub(crate) struct Paths {
     pub(crate) state: PathBuf,
     /// The thumbnail cache folder: `$XDG_CACHE_HOME/phewr`, else `~/.cache/phewr`.
     pub(crate) cache: PathBuf,
-    /// The home folder, for the old cache folder. `None` without a usable `HOME`.
-    pub(crate) home: Option<PathBuf>,
 }
 
 impl Paths {
@@ -128,7 +126,6 @@ impl Paths {
                 config: dirs.config.join("config.toml"),
                 state: dirs.state.join("state.toml"),
                 cache: dirs.cache,
-                home: Some(dirs.home),
             };
         }
         let below = |variable: &str, file: &str| {
@@ -145,7 +142,6 @@ impl Paths {
             config: below("XDG_CONFIG_HOME", "config.toml"),
             state: below("XDG_STATE_HOME", "state.toml"),
             cache: std::env::temp_dir().join("phewr-cache"),
-            home: None,
         }
     }
 }
@@ -373,7 +369,6 @@ mod tests {
         assert_eq!(fallback.config, home.join(".config/phewr/config.toml"));
         assert_eq!(fallback.state, home.join(".local/state/phewr/state.toml"));
         assert_eq!(fallback.cache, home.join(".cache/phewr"));
-        assert_eq!(fallback.home.as_deref(), Some(home));
 
         let xdg = Paths::from_vars(lookup(&[
             ("HOME", "/home/a"),
@@ -405,7 +400,6 @@ mod tests {
                 _ => None,
             };
             let paths = Paths::from_vars(vars);
-            assert_eq!(paths.home, None);
             assert_eq!(paths.cache, temp.join("phewr-cache"));
             assert_eq!(paths.config, Path::new("/x/c/phewr/config.toml"));
             assert_eq!(paths.state, temp.join("phewr/state.toml"));

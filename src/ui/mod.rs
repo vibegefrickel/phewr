@@ -193,13 +193,9 @@ fn draw_info_panel(frame: &mut Frame<'_>, app: &mut App, inner: Rect) {
         return;
     };
     // Until the meta thread answers, the pane shows the name row.
-    let info = app.info_for(&path).unwrap_or_else(|| ImageInfo {
-        rows: vec![(
-            "Name".to_owned(),
-            path.file_name()
-                .map_or_default(|name| name.to_string_lossy().into_owned()),
-        )],
-    });
+    let info = app
+        .info_for(&path)
+        .unwrap_or_else(|| ImageInfo::name_only(&path));
 
     let label_width = info
         .rows

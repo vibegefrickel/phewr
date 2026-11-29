@@ -90,8 +90,7 @@ the queues and `Priority`, and `tuilibr::pictures::jobs::pool` holds the pool of
   `LazyEntry`, `thumbnail_dir_below` and the key. `write.rs` holds the temp file write and the
   prune.
 - The module has no default folder. phewr gets its folder from `config::Paths` (on
-  `tuilibr::dirs::AppDirs`): `~/.cache/phewr`. `app/disk_cache/mod.rs` holds `adopt_old_cache`,
-  the one-time move (`tuilibr::dirs::move_once`) of `~/Library/Caches/phewr`. The prune refuses a folder that holds a
+  `tuilibr::dirs::AppDirs`): `~/.cache/phewr`. The prune refuses a folder that holds a
   subfolder.
 - The loop file code is in `tuilibr::pictures::motion::loop_file`. phewr has no loop file code in
   `app/disk_cache/`. The file is `<hash>.loop`. It holds QOI frames with their times.
@@ -177,8 +176,8 @@ The probe at the start or the config picks the path (`Loops` in `KittyBackend`).
 - Each ffmpeg run takes at most 2 decode threads (`-threads 2 -filter_threads 1`).
 - New stills or another view cancel the running loop runs. The flag ends ffmpeg within 20 ms. The
   cells get new jobs later.
-- `run_caught_with` of the player sends a failure for a job that panics, and phewr keeps the
-  panic text in `GridLoops::last_panic` (only tests read it, phewr has no log). A job runs
+- `run_caught_with` of the player sends a failure for a job that panics. The panic hook writes
+  the panic text to `panic.log`. A job runs
   `motion::loop_file::load_or_decode`.
 - The help popup, the info panel and the other views stop the loops (`grid_loops_shown()`), and
   a cell under them starts no job.

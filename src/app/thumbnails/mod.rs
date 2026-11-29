@@ -20,7 +20,8 @@ use ratatui::layout::Rect;
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, mpsc};
 use tuilibr::pictures::jobs::disk_cache::{FileStamp, LazyEntry};
 use tuilibr::pictures::jobs::pool::{ThumbPhase, spawn_job};
 use tuilibr::pictures::jobs::queue::{JobSlots, ThumbJob};
@@ -92,6 +93,8 @@ pub(super) struct ThumbnailJobs {
     /// The file stamp of each flag in `App::animated`. An unchanged file skips the header read.
     flag_stamps: HashMap<PathBuf, FileStamp>,
     generation: u32,
+    /// `generation` for the jobs: a queued job of an older generation starts no decode.
+    live_generation: Arc<AtomicU32>,
 }
 
 impl ThumbnailJobs {
@@ -107,6 +110,7 @@ impl ThumbnailJobs {
             failed: HashSet::new(),
             flag_stamps: HashMap::new(),
             generation: 0,
+            live_generation: Arc::new(AtomicU32::new(0)),
         }
     }
 }
@@ -119,6 +123,9 @@ impl App {
         self.thumb_jobs.cache_reads.clear();
         self.thumb_jobs.cache_misses.clear();
         self.thumb_jobs.generation += 1;
+        self.thumb_jobs
+            .live_generation
+            .store(self.thumb_jobs.generation, Ordering::Relaxed);
         self.forget_grid_loops();
     }
 
@@ -387,6 +394,7 @@ impl App {
         let target = thumb_target_px(job.rect, self.cell_px);
         let cell_px = self.cell_px;
         let generation = self.thumb_jobs.generation;
+        let live_generation = Arc::clone(&self.thumb_jobs.live_generation);
         let cache_dir = self.disk_cache_dir.clone();
         let missed = self.thumb_jobs.cache_misses.contains(&job.key);
         let known = self.known_animation_flag(&path);
@@ -394,6 +402,10 @@ impl App {
         let live = self.is_live(job.key);
         spawn_job(phase, move || {
             run_job(&tx, generation, job.key, phase, || {
+                // A zoom or a folder switch makes a queued job stale. The poll drops its `Miss`.
+                if live_generation.load(Ordering::Relaxed) != generation {
+                    return (ThumbImage::Miss, None);
+                }
                 let entry = LazyEntry::new(&cache_dir, &path, target);
                 let (image, sharp) = match phase {
                     ThumbPhase::CacheRead => (entry.load(), true),

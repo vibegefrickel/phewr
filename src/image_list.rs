@@ -154,20 +154,6 @@ impl SharedImageList {
             len: inner.paths.len(),
         }
     }
-
-    /// The first `folder_count` entries of `paths` are folders.
-    pub(crate) fn replace_all(
-        &self,
-        paths: Vec<PathBuf>,
-        filenames: Vec<String>,
-        folder_count: usize,
-    ) {
-        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        inner.paths = paths;
-        inner.filenames = filenames;
-        inner.folder_count = folder_count;
-        self.len.store(inner.paths.len(), Ordering::Release);
-    }
 }
 
 #[cfg(test)]
@@ -230,22 +216,20 @@ mod tests {
     }
 
     #[test]
-    fn mark_complete_and_replace_all() {
+    fn mark_complete() {
         let list = SharedImageList::new();
         list.push_batch(vec![PathBuf::from("a.png")]);
         list.mark_complete();
 
         assert!(list.is_complete());
-
-        list.replace_all(vec![PathBuf::from("x.png")], vec!["x.png".into()], 0);
         assert_eq!(list.len(), 1);
         assert_eq!(list.folder_count(), 0);
 
         let Batch {
             paths, filenames, ..
         } = list.batch_since(0);
-        assert_eq!(paths, vec![PathBuf::from("x.png")]);
-        assert_eq!(filenames, vec!["x.png"]);
+        assert_eq!(paths, vec![PathBuf::from("a.png")]);
+        assert_eq!(filenames, vec!["a.png"]);
     }
 
     #[test]
@@ -275,9 +259,6 @@ mod tests {
             ]
         );
         assert_eq!(filenames, vec!["..", "sub", "a.png"]);
-
-        list.replace_all(paths, filenames, 1);
-        assert_eq!(list.folder_count(), 1);
     }
 
     #[test]

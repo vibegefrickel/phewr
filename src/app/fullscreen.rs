@@ -94,7 +94,21 @@ impl App {
         self.mode = ViewMode::Gallery;
         self.loaded = None;
         self.reset_zoom_and_source();
+        self.focus_gallery_on_current();
         self.needs_render = true;
+    }
+
+    /// The grid cursor follows each step of the fullscreen view and of the player.
+    pub(crate) fn focus_gallery_on_current(&mut self) {
+        if let Some(position) = self
+            .gallery
+            .filtered_indices
+            .iter()
+            .position(|&index| index == self.current)
+        {
+            self.gallery.cursor = position;
+            self.gallery.ensure_cursor_visible();
+        }
     }
 
     pub(crate) fn next(&mut self) {

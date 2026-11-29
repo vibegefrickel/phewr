@@ -100,12 +100,6 @@ impl App {
             self.update_filter();
         }
 
-        self.shared_list.replace_all(
-            self.images.clone(),
-            self.filenames.clone(),
-            self.folder_count,
-        );
-        self.known_len = self.images.len();
         // The failed indices belong to the old order.
         self.thumb_jobs.failed.clear();
         self.mark_dirty();
@@ -142,8 +136,13 @@ impl App {
 
     pub(crate) fn update_filter(&mut self) {
         if self.gallery.search_query.is_empty() {
+            // The cursor stays on its file. In the full list, the position is the index.
+            let selected = self.gallery.selected_index();
             self.gallery.filtered_indices = (0..self.images.len()).collect();
-            self.gallery.reset_cursor();
+            match selected {
+                Some(index) => self.gallery.move_cursor_to(index),
+                None => self.gallery.reset_cursor(),
+            }
             self.needs_render = true;
             self.filter_rx = None;
             return;
@@ -226,8 +225,6 @@ mod tests {
         assert_eq!(app.current, 2);
         assert_eq!(app.current_path(), Path::new("/x/C.png"));
         assert!(app.graphics_storage_dirty);
-        let paths = list.batch_since(0).paths;
-        assert_eq!(paths, app.images);
     }
 
     #[test]
@@ -308,10 +305,16 @@ mod tests {
         assert_eq!(found, vec![1, 2]);
         assert_eq!(app.gallery.cursor, 0);
 
+        let selected = app.gallery.selected_index();
         app.gallery.search_query.clear();
         app.update_filter();
         assert_eq!(app.gallery.filtered_indices, vec![0, 1, 2]);
         assert!(app.filter_rx.is_none());
+        assert_eq!(
+            app.gallery.selected_index(),
+            selected,
+            "the cursor keeps its file"
+        );
     }
 
     #[cfg(feature = "video")]

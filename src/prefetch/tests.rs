@@ -451,6 +451,28 @@ fn smaller_box_decode_unused() {
     assert_eq!(img.dimensions(), (8, 4));
 }
 
+/// A box that grows without `invalidate` (Tab, `B`, a slideshow) decodes the neighbors again.
+#[test]
+fn grown_box_decodes_neighbors_again() {
+    let (_temp, dir) = synthetic_dir();
+    let paths = vec![
+        save_image(&dir, "0.png", 64, 32),
+        save_image(&dir, "1.png", 64, 32),
+    ];
+    let mut prefetcher = Prefetcher::new();
+    prefetcher.set_target_hint(Rect::new(0, 0, 2, 2), (8, 8));
+    prefetcher.kick(0, 0, &paths, &|_| false);
+    wait_until_idle(&mut prefetcher);
+
+    prefetcher.set_target_hint(Rect::new(0, 0, 4, 4), (8, 8));
+    prefetcher.kick(0, 0, &paths, &|_| false);
+    wait_until_idle(&mut prefetcher);
+    let img = prefetcher
+        .take_resized(1, Rect::new(0, 0, 4, 4), (8, 8))
+        .expect("the neighbor decodes again for the larger box");
+    assert_eq!(img.dimensions(), (32, 16));
+}
+
 #[test]
 fn invalidated_jobs_count_to_limit() {
     let gate: Gate = Arc::new((Mutex::new(false), Condvar::new()));

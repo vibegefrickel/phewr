@@ -1,10 +1,10 @@
 //! The tests of the grid icons: one image per icon, one placement per cell, and the deletes.
 use super::{
     GridIcons, ICON_ID_BASE, IconCell, MAX_RENDERED, first_id, image_ids, sync_grid_icons,
-    sync_grid_icons_to,
 };
 use crate::app::App;
 use crate::icons::Icon;
+use crate::kitty_output::grid::emit_new_thumbnails_to;
 use crate::kitty_output::tests::{grid_app, sharp_thumbnail};
 use crate::test_support::kitty::FakeTerminal;
 use crate::test_support::{draw_frame, folder_app, text};
@@ -19,7 +19,7 @@ fn draw_and_sync(app: &mut App, terminal: &mut FakeTerminal) -> String {
 fn draw_and_sync_at(app: &mut App, terminal: &mut FakeTerminal, height: u16) -> String {
     draw_frame(app, 106, height);
     let mut out = Vec::new();
-    sync_grid_icons_to(app, &mut out).unwrap();
+    emit_new_thumbnails_to(app, &mut out).unwrap();
     terminal.feed(&out);
     text(&out)
 }
@@ -233,7 +233,7 @@ fn a_waiting_icon_comes_back_as_its_cell() {
     }
     draw_frame(&mut app, 106, 30);
     let mut out = Vec::new();
-    let waiting = sync_grid_icons_to(&mut app, &mut out).unwrap();
+    let waiting = emit_new_thumbnails_to(&mut app, &mut out).unwrap();
     assert_eq!(waiting, vec![2], "{}", text(&out));
     assert!(!text(&out).contains(&format!(",i={},", first_id(Icon::Loading))));
     assert!(
@@ -249,7 +249,11 @@ fn a_waiting_icon_comes_back_as_its_cell() {
         "a waiting picture brings the next pass, so the icons write nothing now"
     );
     let mut out = Vec::new();
-    assert!(sync_grid_icons_to(&mut app, &mut out).unwrap().is_empty());
+    assert!(
+        emit_new_thumbnails_to(&mut app, &mut out)
+            .unwrap()
+            .is_empty()
+    );
     assert!(text(&out).contains(&format!(",i={},p=1,", first_id(Icon::Loading))));
 }
 

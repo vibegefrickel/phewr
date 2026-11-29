@@ -305,8 +305,9 @@ pub(crate) fn next_timeout(app: &App, pending_emits: &[usize]) -> Duration {
     }
     let busy = app.has_pending_work() || !pending_emits.is_empty();
     let mut timeout = {
+        // The help holds the frames, so an overdue frame must not spin the loop.
         #[cfg(feature = "video")]
-        if let Some(v) = &app.video {
+        if let Some(v) = app.video.as_ref().filter(|_| !app.help_visible) {
             v.time_until_next_frame()
         } else if busy {
             BUSY_POLL

@@ -39,10 +39,14 @@ impl Prefetched {
         if max.0 == 0 || max.1 == 0 || self.target == Some(max) {
             return Some(self.image.fit_within(max.0, max.1));
         }
-        let covers = self
-            .target
-            .is_none_or(|target| target.0 >= max.0 && target.1 >= max.1);
-        covers.then(|| self.image.fit_within(max.0, max.1))
+        self.covers(max)
+            .then(|| self.image.fit_within(max.0, max.1))
+    }
+
+    /// A full-size decode covers every box.
+    fn covers(&self, max: (u32, u32)) -> bool {
+        self.target
+            .is_none_or(|target| target.0 >= max.0 && target.1 >= max.1)
     }
 }
 
@@ -225,6 +229,15 @@ impl Prefetcher {
     }
 
     fn ensure_decoding(&mut self, index: usize, images: &[PathBuf]) {
+        // A box that grew (Tab, `B`, a slideshow) needs a new decode of a neighbor.
+        if let Some(hint) = self.target_hint
+            && self
+                .cache
+                .peek(&index)
+                .is_some_and(|entry| !entry.covers(hint))
+        {
+            self.cache.pop(&index);
+        }
         if self.cache.contains(&index)
             || self.pending.contains(&index)
             || self.failed.contains(&index)

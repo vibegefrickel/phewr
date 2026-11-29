@@ -237,6 +237,25 @@ fn new_frame_box_restarts_player() {
     assert!(take_prestart(&mut app, &path, limit, later).is_some());
 }
 
+/// After a probe on a thread, the spent receiver must not block the start for a new box.
+#[test]
+fn new_frame_box_restarts_cold_probed_player() {
+    let decoder = fake_decoder(clip_info());
+    decoder.cold.set(true);
+    let state = state_with(VideoPlayer::Terminal, Rc::clone(&decoder));
+    let mut app = gallery_on_video();
+    let start = Instant::now();
+    tick_prestart(&mut app, &state, start);
+    tick_prestart(&mut app, &state, start + PRESTART_DELAY);
+    decoder.finish_prepare(true);
+    tick_prestart(&mut app, &state, start + PRESTART_DELAY * 2);
+    assert_eq!(decoder.starts().len(), 1);
+
+    app.fullscreen_box = Rect::new(0, 0, 50, 20);
+    tick_prestart(&mut app, &state, start + PRESTART_DELAY * 3);
+    assert_eq!(decoder.starts().len(), 2, "a start for the new box");
+}
+
 #[test]
 fn long_wait_ends_player() {
     let decoder = fake_decoder(clip_info());
@@ -267,8 +286,10 @@ fn failed_probe_is_not_retried() {
     tick_prestart(&mut app, &state, start);
     tick_prestart(&mut app, &state, start + PRESTART_DELAY);
     assert!(!app.video_prestart.running());
-    decoder.fail_probe.set(false);
+    // The thread answers the failure at the next tick.
     tick_prestart(&mut app, &state, start + PRESTART_DELAY * 2);
+    decoder.fail_probe.set(false);
+    tick_prestart(&mut app, &state, start + PRESTART_DELAY * 3);
     assert!(decoder.starts().is_empty(), "one try per rest");
 }
 

@@ -3,17 +3,14 @@
 //! records the icons that the cells need, and `sync_grid_icons` writes a grid pass when they
 //! changed.
 
-use super::grid::write_grid_to;
 use crate::app::{App, ViewMode};
 use crate::icons::{self, Icon};
 use image::RgbaImage;
 use ratatui::layout::Rect;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
-use std::io::{self, Write};
-use std::time::Instant;
+use std::io;
 use tuilibr::pictures::kitty::Pixels;
-use tuilibr::pictures::kitty::screen::Update;
 
 /// The image ids of each icon. The first grid rows get the spare rows, so one grid can need two
 /// sizes of an icon, and a zoom brings two more.
@@ -158,19 +155,7 @@ pub(crate) fn sync_grid_icons(app: &mut App, pending: &mut Vec<usize>) -> io::Re
     if app.mode != ViewMode::Gallery || !pending.is_empty() || !due {
         return Ok(());
     }
-    app.with_graphics_out(|app, out| {
-        *pending = sync_grid_icons_to(app, out)?;
-        Ok(())
-    })
-}
-
-/// One grid pass for the icons, in one synchronized update. Returns the visible cells whose
-/// picture waits.
-fn sync_grid_icons_to(app: &mut App, out: &mut impl Write) -> io::Result<Vec<usize>> {
-    let mut update = Update::new(out);
-    let pass = write_grid_to(app, &mut update, Instant::now(), Vec::new(), false)?;
-    update.finish()?;
-    Ok(pass.waiting)
+    super::grid::emit_new_thumbnails(app, pending)
 }
 
 #[cfg(test)]

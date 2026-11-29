@@ -54,7 +54,8 @@ impl App {
     }
 
     pub(crate) fn zoom_in(&mut self) {
-        if self.fullscreen_on_video() {
+        // Without a source, a zoom shows nothing new, so the level must not rise.
+        if self.fullscreen_on_video() || self.zoom_state.source_failed == Some(self.current) {
             return;
         }
         let new = (self.zoom * ZOOM_STEP).min(MAX_ZOOM);
@@ -159,6 +160,7 @@ impl App {
                 }
                 (Some(index), Err(e)) if index == self.current => {
                     self.zoom_state.source_failed = Some(index);
+                    self.zoom = 1.0;
                     self.error = Some(e.to_string());
                     self.needs_render = true;
                 }
@@ -409,5 +411,14 @@ mod tests {
         app.load_if_needed();
         assert!(app.zoom_state.source_target.is_none(), "no second decode");
         assert!(app.zoom_state.source_rx.is_none());
+        assert!(
+            (app.zoom - 1.0).abs() < f64::EPSILON,
+            "the status row shows no zoom"
+        );
+        app.zoom_in();
+        assert!(
+            (app.zoom - 1.0).abs() < f64::EPSILON,
+            "no zoom without a source"
+        );
     }
 }

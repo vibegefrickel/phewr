@@ -171,17 +171,19 @@ fn plays_in_terminal(app: &App, state: &LoopState) -> bool {
 /// `Some(true)` when the probe cache holds `path`, `None` while a thread probes it. The UI
 /// thread runs no ffprobe: a cold probe takes 25 ms to 40 ms, up to the 2 s timeout.
 fn probe_ready(app: &mut App, state: &LoopState, path: &Path) -> Option<bool> {
-    // The answer of the thread wins: a failed probe gets no second try during the rest.
+    // The cache comes first: after a new frame box, the spent receiver of a good probe answers
+    // `Disconnected`.
+    let decoder = &state.video.decoder;
+    if decoder.cached_probe(path).is_some() {
+        return Some(true);
+    }
+    // A failed probe gets no second try during the rest.
     if let Some(receiver) = app.video_prestart.preparing.as_ref() {
         return match receiver.try_recv() {
             Ok(ready) => Some(ready),
             Err(TryRecvError::Empty) => None,
             Err(TryRecvError::Disconnected) => Some(false),
         };
-    }
-    let decoder = &state.video.decoder;
-    if decoder.cached_probe(path).is_some() {
-        return Some(true);
     }
     let dirs = Vec::from(
         cube_dirs(&app.disk_cache_dir)

@@ -65,8 +65,8 @@ pub(super) fn fullscreen_bar(app: &App) -> BarParts {
     let mut parts = vec![format!(
         "{} [{}/{}]",
         file_name(app),
-        app.current + 1,
-        app.images.len()
+        app.current.saturating_sub(app.first_file()) + 1,
+        app.file_count()
     )];
     // The zoom goes before the name when the row is too narrow.
     if app.zoom > 1.0 {
@@ -164,8 +164,8 @@ pub(super) fn video_bar(app: &App) -> BarParts {
         file_name(app),
         media_length(whole_seconds(position), LengthStyle::Padded),
         media_length(whole_seconds(duration), LengthStyle::Padded),
-        app.current + 1,
-        app.images.len(),
+        app.current.saturating_sub(app.first_file()) + 1,
+        app.file_count(),
     )];
     // A debug build shows the dropped frames of a slow terminal.
     let dropped = app.video.as_ref().map_or(0, |v| v.dropped);

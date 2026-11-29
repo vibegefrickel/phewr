@@ -496,12 +496,9 @@ This page holds the long form of each gotcha in `AGENTS.md`. Each item names the
 - **Thumbnail cache folder (2026-11-20):** the thumbnails of phewr sit at the top of the XDG
   cache folder (`$XDG_CACHE_HOME/phewr`, else `~/.cache/phewr`, through `tuilibr::dirs::AppDirs`).
   The maintainer decided that the folders of every app follow XDG. Until then they sat in
-  `~/Library/Caches/phewr`. At start, before anything opens a file in it, `adopt_old_cache` in
-  `app/disk_cache/mod.rs` renames the old folder one time through `tuilibr::dirs::move_once`, only
-  when nothing is at the new place (also no dangling link) and the old one exists. So the cache
-  stays warm. On another volume (`OtherVolume::Leave`) or after a failed rename, the cache starts
-  empty, and the old folder stays: a cache needs no copy. When both exist, phewr keeps the
-  new one and leaves the old one. phewr never deletes the old folder and gives no note. Without a
+  `~/Library/Caches/phewr`. From 2026-11-20 to 2026-11-29, `adopt_old_cache` moved the old folder
+  one time. The maintainer removed that code on 2026-11-29, because no install still had the old
+  folder. phewr never deletes an old folder and gives no note. Without a
   usable `HOME`, the cache goes to `<temp>/phewr-cache`, never below the viewed folder.
   `prune_disk_cache` refuses a folder that holds a subfolder, so phewr must keep no subfolder
   there. The shared module has no default folder. Another app passes

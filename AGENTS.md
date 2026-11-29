@@ -216,8 +216,7 @@ short form:
 - `pictures`: the shared picture module is `tuilibr::pictures`. See `tuilibr/docs/pictures.md` for
   its module tree. phewr holds no copy.
 - `app/`: `App`, the whole view state, one file per topic: fullscreen, zoom, marks, folders,
-  scan, slideshow, meta, mouse, the thumbnail jobs and their bounds (`thumbnails/`), the cache
-  folder of the disk cache (`disk_cache/`, no loop file), the folder prefetch
+  scan, slideshow, meta, mouse, the thumbnail jobs and their bounds (`thumbnails/`), the folder prefetch
   (`folder_prefetch/`) and the grid loops (`grid_loops/`, the jobs and the budget, no `cell.rs`).
 - `ui/`: the ratatui drawing: `mod.rs` (the views, the info pane and `panes`, the one source of the
   areas: `Panes { info, main, status }`), `status/` (the parts of
@@ -329,8 +328,9 @@ decisions. Read the long form before you change the code that an item names.
   time, and the tests never do. The probe cache keys each `VideoInfo` by path, mtime and length.
   A file whose GPU run failed starts in software for the rest of the session. Without the
   programs, a video cell keeps its large play icon, and Enter opens the mpv window with a note.
-- **Start ahead of Enter:** after a rest of 200 ms (`PRESTART_DELAY`) on a video, an animation or
-  a Live still in the fullscreen view, `video_handoff/prestart/` opens the player. The UI thread
+- **Start ahead of Enter:** after a rest of 200 ms (`PRESTART_DELAY`) of the grid cursor on a
+  video, an animation or a Live still, `video_handoff/prestart/` opens the player. Only the grid
+  rest prestarts (`rest_target`). The UI thread
   runs no ffprobe for a prestart. A cursor move, an overlay, the mpv window and a wait of 10 s
   (`PRESTART_LIFETIME`) drop the player.
 - **Live Photos:** the folder scan hides the motion `.mov` of each Live still
@@ -502,10 +502,9 @@ Most code of this section lives in `tuilibr::pictures`, and a change of it goes 
   `phewr`, so the key is `phewr-thumbnail-v24`. When the thumbnail output changes, increase the
   `v24` part in tuilibr. If several workers change the output at the same time, each takes its
   own version, higher than main and than every branch in flight.
-- **Thumbnail cache folder** (phewr code, `app/disk_cache/`): the thumbnails of phewr sit at the top of the XDG cache
-  folder `~/.cache/phewr` (maintainer, 2026-11-20). At start, `adopt_old_cache` renames
-  `~/Library/Caches/phewr` one time with `tuilibr::dirs::move_once`, only when nothing is at the
-  new place, also no dangling link. Another volume or a failed rename starts an empty cache. phewr never deletes the old folder. The prune refuses a folder that
+- **Thumbnail cache folder** (phewr code, `config::Paths`): the thumbnails of phewr sit at the top of the XDG cache
+  folder `~/.cache/phewr` (maintainer, 2026-11-20). phewr does not move or delete the old
+  `~/Library/Caches/phewr` (the move code went on 2026-11-29). The prune refuses a folder that
   holds a subfolder, so phewr must keep no subfolder there.
 - **Disk cache format:** QOI files. A hit reads and decodes in about 0.75 ms.
 - **Resize and pixel layouts:** every resize uses Catmull-Rom and the fastest layout of

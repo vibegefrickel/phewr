@@ -15,6 +15,19 @@ pub(crate) struct ImageInfo {
     pub(crate) rows: Vec<(String, String)>,
 }
 
+impl ImageInfo {
+    /// The pane before the read ends, and after a read that failed.
+    pub(crate) fn name_only(path: &Path) -> Self {
+        Self {
+            rows: vec![(
+                "Name".to_owned(),
+                path.file_name()
+                    .map_or_default(|name| name.to_string_lossy().into_owned()),
+            )],
+        }
+    }
+}
+
 pub(crate) fn load(path: &Path) -> ImageInfo {
     let mut rows: Vec<(String, String)> = Vec::new();
 
@@ -153,10 +166,18 @@ pub(crate) fn date_taken(path: &Path) -> Option<String> {
         return None;
     };
     let date = exif::DateTime::from_ascii(values.first()?).ok()?;
-    Some(format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}",
-        date.year, date.month, date.day, date.hour, date.minute
-    ))
+    // `from_ascii` accepts the zero date of an unset camera clock and month 13. jiff refuses both.
+    let date = jiff::civil::DateTime::new(
+        i16::try_from(date.year).ok()?,
+        i8::try_from(date.month).ok()?,
+        i8::try_from(date.day).ok()?,
+        i8::try_from(date.hour).ok()?,
+        i8::try_from(date.minute).ok()?,
+        i8::try_from(date.second).ok()?,
+        0,
+    )
+    .ok()?;
+    Some(date.strftime("%Y-%m-%d %H:%M").to_string())
 }
 
 /// JPEG, TIFF (with the TIFF-based RAW formats), HEIF, PNG, WebP and JPEG XL.
@@ -293,6 +314,10 @@ mod tests {
             None
         );
         assert_eq!(date_of("none.jpg", &[short(Tag::Orientation, 1)]), None);
+        let zero = ascii(Tag::DateTime, "0000:00:00 00:00:00");
+        assert_eq!(date_of("zero.jpg", &[zero]), None, "an unset camera clock");
+        let month = ascii(Tag::DateTime, "2024:13:45 25:61:00");
+        assert_eq!(date_of("month.jpg", &[month]), None);
     }
 
     #[test]

@@ -225,7 +225,7 @@ fn open_window(
 /// Show the view behind the mpv window, with the gallery cursor on the video.
 fn leave_for_window(app: &mut App, keep_player: bool) {
     app.leave_for_window(keep_player);
-    focus_gallery_on_current(app);
+    app.focus_gallery_on_current();
 }
 
 /// The window did not open: the player view plays on. An animation and a Live Photo show their
@@ -233,7 +233,7 @@ fn leave_for_window(app: &mut App, keep_player: bool) {
 /// grid stops the slideshow.
 fn leave_without_window(app: &mut App, keep_player: bool) {
     if !keep_player && app.show_still() {
-        focus_gallery_on_current(app);
+        app.focus_gallery_on_current();
         return;
     }
     leave_for_window(app, keep_player);
@@ -256,18 +256,6 @@ fn mpv_note(app: &App, exit: &WindowExit) -> Option<String> {
         };
         format!("{} is the {end} file", mpv::file_name(path))
     })
-}
-
-pub(crate) fn focus_gallery_on_current(app: &mut App) {
-    if let Some(position) = app
-        .gallery
-        .filtered_indices
-        .iter()
-        .position(|&index| index == app.current)
-    {
-        app.gallery.cursor = position;
-        app.gallery.ensure_cursor_visible();
-    }
 }
 
 #[cfg(test)]

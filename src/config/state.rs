@@ -388,29 +388,6 @@ pub(super) fn write_state(path: &Path, state: &StateFile) {
     }
 }
 
-/// Removes the temp files `<name>.<pid>.tmp` that phewr before the temp name of tuilibr left beside
-/// the state file. The start runs this one time.
-pub(crate) fn remove_legacy_temps(path: &Path) {
-    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
-        return;
-    };
-    let prefix = format!("{}.", name.to_string_lossy());
-    let Ok(entries) = std::fs::read_dir(parent) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let file_name = entry.file_name().to_string_lossy().into_owned();
-        let is_legacy = file_name
-            .strip_prefix(&prefix)
-            .and_then(|rest| rest.strip_suffix(".tmp"))
-            .is_some_and(|pid| !pid.is_empty() && pid.bytes().all(|byte| byte.is_ascii_digit()));
-        if is_legacy {
-            #[expect(clippy::let_underscore_must_use, reason = "the next start tries again")]
-            let _ = std::fs::remove_file(entry.path());
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::load_at;
@@ -561,26 +538,6 @@ mod tests {
         assert!(fresh.exists());
         assert!(other.exists(), "only the temp files of the state file go");
         assert!(state_path.exists());
-    }
-
-    #[test]
-    fn start_removes_legacy_temp_files() {
-        let root = test_root();
-        let state_path = root.path().join("state.toml");
-        let legacy = root.path().join("state.toml.111.tmp");
-        let current = root.path().join(".state.toml.111.0.tmp");
-        let other = root.path().join("other.toml.333.tmp");
-        let state = root.path().join("state.toml.bak");
-        for path in [&legacy, &current, &other, &state] {
-            std::fs::write(path, "x").unwrap();
-        }
-
-        remove_legacy_temps(&state_path);
-
-        assert!(!legacy.exists());
-        assert!(current.exists(), "the temp name of tuilibr is not legacy");
-        assert!(other.exists(), "only the temp files of the state file go");
-        assert!(state.exists());
     }
 
     #[test]

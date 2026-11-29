@@ -77,7 +77,7 @@ fn self_check_on(override_value: Option<&str>) -> bool {
 fn install_panic_exit() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        if std::thread::current().name() != Some("main") {
+        if !exits_on_panic(std::thread::current().name()) {
             previous(info);
             return;
         }
@@ -93,6 +93,11 @@ fn install_panic_exit() {
         )]
         std::process::exit(101);
     }));
+}
+
+/// Only a main thread panic ends phewr. A worker panic goes to the log, and the TUI runs on.
+fn exits_on_panic(thread_name: Option<&str>) -> bool {
+    thread_name == Some("main")
 }
 
 /// Delete every picture of the terminal. The session deletes none.
@@ -207,13 +212,6 @@ fn main() -> io::Result<()> {
     }
 
     let config_paths = config::Paths::from_env();
-    if let Some(home) = &config_paths.home {
-        app::disk_cache::adopt_old_cache(
-            &app::disk_cache::old_cache_dir(home),
-            &config_paths.cache,
-        );
-    }
-    config::remove_legacy_temps(&config_paths.state);
     let mut config = config::load(&config_paths);
     tuilibr::pictures::decode::color::set_target(config.colorspace);
     apply_cli_overrides(&mut config, cli.interval, cli.info);
@@ -305,14 +303,22 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_cli_overrides, check_paths, default_paths, delete_pictures, log_worker_panic,
-        pool_builder, prepare_app, self_check_on,
+        apply_cli_overrides, check_paths, default_paths, delete_pictures, exits_on_panic,
+        log_worker_panic, pool_builder, prepare_app, self_check_on,
     };
     use crate::config::Config;
     use std::path::PathBuf;
     use tuilibr::pictures::kitty::query::{LateAnswers, StartAnswers};
     use tuilibr::pictures::kitty::{KittyBackend, Loops, Transfer};
     use tuilibr::terminal::start::{StartOptions, query_with};
+
+    /// A worker panic must not end phewr: the rayon pool and the readers run on other threads.
+    #[test]
+    fn only_the_main_thread_exits_on_panic() {
+        assert!(exits_on_panic(Some("main")));
+        assert!(!exits_on_panic(None), "an unnamed rayon worker");
+        assert!(!exits_on_panic(Some("phewr-meta")));
+    }
 
     #[test]
     fn delete_pictures_writes_delete_all() {

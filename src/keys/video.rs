@@ -3,7 +3,6 @@
 use super::step_key;
 use crate::app::App;
 use crate::mpv::Step;
-use crate::video_handoff::focus_gallery_on_current;
 use crossterm::event::{KeyCode, KeyEvent};
 use std::io;
 
@@ -23,9 +22,11 @@ pub(crate) fn handle_video_key(app: &mut App, key: KeyEvent) -> io::Result<bool>
             app.graphics_delete_all()?;
             app.help_visible = true;
         }
+        // On the first or last file, the jump does nothing, and the deleted picture must draw again.
         KeyCode::Home | KeyCode::End => {
             app.graphics_delete_all()?;
             step_key(app, key.code);
+            app.needs_render = true;
         }
         _ => {}
     }
@@ -37,7 +38,7 @@ pub(super) fn leave_player(app: &mut App) -> io::Result<()> {
     app.graphics_delete_all()?;
     app.stop_slideshow();
     app.exit_video();
-    focus_gallery_on_current(app);
+    app.focus_gallery_on_current();
     Ok(())
 }
 

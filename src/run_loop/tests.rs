@@ -301,6 +301,10 @@ fn help_popup_holds_player() {
 
     super::poll_background(&mut app, &mut pending);
     assert!(!app.needs_render, "no frame while the help is open");
+    assert!(
+        [BUSY_POLL, IDLE_POLL].contains(&next_timeout(&app, &pending)),
+        "the held frame sets no wait"
+    );
     assert!(app.video.as_ref().unwrap().current_frame.is_none());
     app.needs_render = true;
     super::render_images(&mut app, &mut pending).unwrap();

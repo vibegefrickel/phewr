@@ -2,7 +2,6 @@
 
 mod cell_shape;
 mod directory;
-pub(crate) mod disk_cache;
 mod folder_prefetch;
 mod folders;
 mod fullscreen;

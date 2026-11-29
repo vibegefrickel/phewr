@@ -237,8 +237,8 @@ read after a reboot.
 - Search: the `.mov` has the same stem, so the search finds the same photos.
 - Slideshow: it shows the still, then plays the motion one time and moves on (2026-11-19, before
   the still only). A paused slideshow shows the still only.
-- Prestart: a rest on the still in the fullscreen view can start the player ahead of Enter,
-  like the prestart of `video_handoff/prestart/`.
+- Prestart: a rest of the grid cursor on the still starts the player of its motion ahead of
+  Enter (`video_handoff/prestart/`). The fullscreen view has no prestart since 2026-11-19.
 
 ### C: B, and loop the motion in the grid
 
@@ -294,7 +294,8 @@ Choice B, provisional until open question 2 has an answer. These facts support i
 - The cell shows no text. Until 2026-11-18, the mark `◎ Live` sat in the gap above the cell.
 - The status row shows the motion length (`Live 2.8 s`, `7a62965`). The meta thread takes it
   from the probe cache, else a second thread runs one ffprobe. A failed probe gets no retry.
-- A rest of 200 ms in the fullscreen view starts the motion ahead of Enter (`b82f164`). The first
+- A rest of 200 ms starts the motion ahead of Enter (`b82f164`, in the fullscreen view until
+  2026-11-19, since then in the grid). The first
   frame comes about 0.1 ms after Enter instead of about 123 ms.
 - Not built: choice D and a key of its own for the roll. Built later: the motion in a running
   slideshow (`3c82ce3`, 2026-11-19).

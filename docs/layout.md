@@ -44,7 +44,7 @@ This page holds the full module map of `src/`. `AGENTS.md` ("Layout") holds the 
 - `video_handoff/` (feature `video`): the start of the terminal player and of the mpv window,
   and the way back. `mod.rs` holds `VideoState` and `play_videos`. The ffprobe path lives in the
   decoder only (`Decoder::has_ffprobe`). `prestart/` holds the start of the player during a
-  rest of the gallery cursor or of the fullscreen view on a Live still (`VideoPrestart` in `App::video_prestart`, `tick_prestart`, `take_prestart`,
+  rest of the gallery cursor (`VideoPrestart` in `App::video_prestart`, `tick_prestart`, `take_prestart`,
   `prestart_timeout`). `window.rs` holds `poll_mpv_window`. `tests.rs` holds the start tests, and
   `tests/live.rs` the tests of the Live Photo motion.
 - `player/` (feature `video`): only the terminal player. `mod.rs` holds `Player` with its `Run` and
@@ -81,7 +81,7 @@ This page holds the full module map of `src/`. `AGENTS.md` ("Layout") holds the 
   cache read slots, the misses and the generation, and `ThumbImage`. `mod.rs` also holds the job
   bounds `MAX_THUMB_JOBS`, `MAX_PREVIEW_JOBS` and `MAX_CACHE_READS`, and `THUMB_CACHE_LIMITS`.
   `decode.rs` holds the work of one job (`warm_disk_cache`, the embedded preview, the animation
-  flag)), `disk_cache/` (`adopt_old_cache` in `mod.rs`, the one-time move of the old cache folder). The loop file
+  flag)). The loop file
   code is in `tuilibr::pictures::motion::loop_file`. `grid_loops/` is listed above.
 - `tuilibr::pictures`: the shared picture module (decoders, resize, shape, jobs, the Kitty layer,
   the test builders). It lives in tuilibr since 2026-11-19. `tuilibr/docs/pictures.md` holds its module tree. This page lists only the files of phewr.

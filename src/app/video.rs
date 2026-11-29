@@ -365,10 +365,11 @@ impl App {
     }
 
     /// True for each file that plays: a video, an animated image and a Live Photo still. Every
-    /// view opens it in the terminal player.
+    /// view opens it in the terminal player. A folder named `clips.mp4` never plays.
     #[cfg(feature = "video")]
     pub(crate) fn opens_in_player(&self, index: usize) -> bool {
-        self.is_video(index) || self.is_live(index) || self.reads_as_animated(index)
+        !self.is_folder(index)
+            && (self.is_video(index) || self.is_live(index) || self.reads_as_animated(index))
     }
 
     /// True when the gallery cursor is on a file that plays, for `p` in the gallery.
@@ -393,6 +394,16 @@ impl App {
 mod tests {
     use crate::app::ViewMode;
     use crate::test_support::{app_with, overdue};
+
+    /// `p` on a folder named like a video leaves no window request for the next Enter.
+    #[test]
+    fn folder_with_video_name_never_plays() {
+        let mut app = app_with(&["clips.mp4", "b.png"]);
+        app.folder_count = 1;
+        assert!(!app.opens_in_player(0));
+        assert!(!crate::test_support::char_key(&mut app, 'p'));
+        assert!(!app.take_video_window_request());
+    }
 
     #[test]
     fn grid_video_returns_to_grid() {
