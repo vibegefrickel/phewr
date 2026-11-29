@@ -95,10 +95,10 @@ the queues and `Priority`, and `tuilibr::pictures::jobs::pool` holds the pool of
   subfolder.
 - The loop file code is in `tuilibr::pictures::motion::loop_file`. phewr has no loop file code in
   `app/disk_cache/`. The file is `<hash>.loop`. It holds QOI frames with their times.
-- The magic of a loop file is `PHEWRLP1`. The key version is `<app>-loop-v1`, and `app_name()`
-  gives `phewr-loop-v1`. The loop cache stays warm after the switch. Change the version in tuilibr
+- The magic of a loop file is `PHEWRLP1`. The key version is `<app>-loop-v2`, and `app_name()`
+  gives `phewr-loop-v2`. Each version change makes every loop miss one time. Change the version in tuilibr
   when the loop output changes.
-- The prune removes the loop files before the stills. It removes each kind oldest first.
+- The prune removes the oldest files first, loops and stills alike (tuilibr `ef1c63a`).
 
 ## Folder prefetch
 

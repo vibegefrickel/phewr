@@ -482,9 +482,9 @@ This page holds the long form of each gotcha in `AGENTS.md`. Each item names the
   the space. The prune removes the `.png` files of older versions at once.
 - **Thumbnail cache key:** the key hashes `THUMBNAIL_CACHE_VERSION`, the path, the size, the
   mtime, the target size and the color target. The version is
-  `concat!(env!("CARGO_PKG_NAME"), "-thumbnail-v22")`, so phewr hashes `phewr-thumbnail-v22` as
-  before (v21 since the DCT scale follows the fit). When the thumbnail output changes, increase
-  the `v22` part. If several workers change the thumbnail output at the same time, each takes its
+  `format!("{}-thumbnail-v24", app_name())`, so phewr hashes `phewr-thumbnail-v24` (v24 since
+  tuilibr `ef1c63a` builds the key from explicit bytes). When the thumbnail output changes,
+  increase the `v24` part in tuilibr. If several workers change the thumbnail output at the same time, each takes its
   own version, higher than main and than every branch in flight. `thumbnail_entry` in
   `tuilibr::pictures::jobs::disk_cache` computes the key, and `CacheEntry` holds the file and the
   stamp (the length and the mtime). A job computes it at most one time, and the folder prefetch

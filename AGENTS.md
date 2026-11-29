@@ -453,8 +453,8 @@ The generic Kitty layer lives in `tuilibr::pictures::kitty`. A change of it goes
   still (`App::show_grid_loops`). A hidden cell loses its loop and its job at once, a loop above
   the budget deletes its ids, and an over-budget cell tries again when it comes back on screen.
   Jobs start only for the cells that are visible at the poll, so a folder switch starts no job on
-  the old cells. The loop clock is `motion::clock::LoopClock`. The loop cache stays warm: the
-  magic is `PHEWRLP1` and the version is `<app>-loop-v1` through `app_name()`.
+  the old cells. The loop clock is `motion::clock::LoopClock`. The magic of a loop
+  file is `PHEWRLP1`, and the version is `<app>-loop-v2` through `app_name()`.
 - **Cell icons:** a cell without a thumbnail shows a Phosphor icon of `tuilibr::icons` as a Kitty
   image in the terminal foreground (OSC 10). Without an OSC 10 answer, the icons are octant text.
   The design is in `docs/grid-and-kitty.md` ("Grid icons").
@@ -498,9 +498,9 @@ Most code of this section lives in `tuilibr::pictures`, and a change of it goes 
 
 - **Thumbnail cache key:** the key hashes `THUMBNAIL_CACHE_VERSION`, the path, the size, the
   mtime, the target size and the color target. The code is in `tuilibr::pictures::jobs::disk_cache`.
-  The version is `format!("{}-thumbnail-v22", app_name())`, and `set_app_name` in `main` gives
-  `phewr`, so the key stays `phewr-thumbnail-v22`. When the thumbnail output changes, increase the
-  `v22` part in tuilibr. If several workers change the output at the same time, each takes its
+  The version is `format!("{}-thumbnail-v24", app_name())`, and `set_app_name` in `main` gives
+  `phewr`, so the key is `phewr-thumbnail-v24`. When the thumbnail output changes, increase the
+  `v24` part in tuilibr. If several workers change the output at the same time, each takes its
   own version, higher than main and than every branch in flight.
 - **Thumbnail cache folder** (phewr code, `app/disk_cache/`): the thumbnails of phewr sit at the top of the XDG cache
   folder `~/.cache/phewr` (maintainer, 2026-11-20). At start, `adopt_old_cache` renames
