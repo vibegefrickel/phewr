@@ -30,7 +30,7 @@ State of the main goal (2026-11-09):
 
 - Speed: the grid, the fullscreen view, the prefetch, the disk cache (QOI), the Kitty temp file medium and the player start ahead of Enter are in place. The open speed items are in "Next".
 - Formats: JPEG, PNG, HEIC, AVIF, JPEG XL, camera RAW, PSD, animations, videos and Live Photos open. JPEG XL and camera RAW pass tests on real files.
-- Videos: the terminal player is the default video path. `p` opens the mpv window with sound.
+- Videos: the terminal player is the default video path. `om` opens the mpv window with sound.
 - Mouse: every view and overlay works with the mouse. The maintainer test is open.
 - Health on 2026-11-18: `just check` passes with 1099 tests with the default features and 1024 tests in the lean set (`just test-lean`). `just coverage` reports 88 % of the lines (the benches count as 0 %). The ignored tests need real files. Clippy is clean, and `cargo deny` reports only duplicate versions (`lru`, `moxcms`, `miniz_oxide`, `syn`, `thiserror`).
 
@@ -196,7 +196,7 @@ After the tests:
 - In the fullscreen view and the player, `h` and `j` step to the previous file, `k` and `l` to the next.
 - phewr always starts in the grid, also in a folder with one image (`~/Pictures`).
 - The terminal player keeps real time (rule of 2026-10-24): the clock never moves to a late frame, a lag over 300 ms starts ffmpeg again ahead of the clock, and a slow terminal drops frames.
-- The player has no pause and no seek: `h` / `l`, the arrows and `n` / `N` step to the previous and next file, Space pauses a running slideshow, the wheel and a click on the video do nothing, `p` opens the mpv window.
+- The player has no pause and no seek: `h` / `l`, the arrows and `n` / `N` step to the previous and next file, Space pauses a running slideshow, the wheel and a click on the video do nothing, `om` opens the mpv window.
 - Grid icons at 30 % of the cell height, a picture for images, two dots without a name for `..`.
 - The start note is gone.
 - Large octant icons in the grid (loading image, video, folder, `..`).

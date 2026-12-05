@@ -26,6 +26,22 @@ fn gallery_shows_position_without_hints() {
     );
 }
 
+/// After a prefix key, the bar names the next keys of the view, from the table of `keys`.
+#[test]
+fn prefix_key_shows_its_hint() {
+    let mut app = app_with(&["a.jpg", "b.jpg"]);
+    app.key_prefix = Some("z");
+    let screen = render(&mut app, None, 100, 30);
+    let row = status_row(&screen);
+    assert!(
+        row.contains("z:") && row.contains("i info pane"),
+        "{screen}"
+    );
+    app.key_prefix = None;
+    let screen = render(&mut app, None, 100, 30);
+    assert!(!status_row(&screen).contains("info pane"), "{screen}");
+}
+
 #[test]
 fn empty_folder_shows_note() {
     let temp = tempfile::tempdir().unwrap();

@@ -215,7 +215,6 @@ const MOUSE_ON: &str = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
 /// config. The session starts like `main` starts it.
 #[cfg(feature = "video")]
 fn window_cycle_bytes(mouse: bool) -> [String; 3] {
-    use crate::test_support::char_key;
     use crate::test_support::video::{fake_runner, gallery_app_on_video, window_state};
     use crate::video_handoff::{play_videos, poll_mpv_window};
 
@@ -232,7 +231,7 @@ fn window_cycle_bytes(mouse: bool) -> [String; 3] {
     };
     let before = step(&app);
 
-    char_key(&mut app, 'p');
+    crate::test_support::keys(&mut app, "om");
     play_videos(&mut app, &mut state, &mut runner);
     assert!(app.watches_video_window());
     let during = step(&app);

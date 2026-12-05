@@ -133,18 +133,18 @@ return {
 | Key | Action |
 |-----|--------|
 | `h` `j` `k` `l`, arrows | Move |
-| `g` `G`, `Home` `End` | First / last |
+| `gg` `G`, `Home` `End` | First / last |
 | `PgUp` `PgDn`, `Ctrl-f` | Page up / down |
 | `Enter` | Open an image fullscreen, play a video, or open a folder |
 | `Backspace` | Go to the parent folder |
-| `p` | Play the video in an mpv window, with sound |
+| `om` | Play the video in an mpv window, with sound |
 | `s` | Start a slideshow from the cursor |
 | `+` `-` `0` | Larger / smaller / default thumbnails (each step changes the columns) |
-| `Tab`, `Ctrl-B` | Show or hide the info pane |
+| `Tab`, `zi` | Show or hide the info pane |
 | `/` | Search in the row under the bar. `Enter` applies, `Esc` clears. The cursor keys, `Home`, `End`, `Alt`+arrows (words), `Ctrl`+`W`, `Ctrl`+`U` and `Ctrl`+`K` edit the query. |
 | `B` | Toggle the layout while the info pane shows: maximal (boxes, the folder path as the title) or minimal (one divider) |
 | `Space` | Mark or unmark (the marks go to yazi on quit) |
-| `a` `A` | Mark all / clear the marks |
+| `a` `x` | Mark all / clear the marks |
 | `q` | Quit |
 
 The grid shows the subfolders first, with `..` for the parent folder. The cell shape follows the
@@ -166,8 +166,8 @@ pixels, file size, format and date. For a video, it shows the length, the frame 
 | `s` | Start / stop the slideshow |
 | `Space` | Pause / resume the slideshow |
 | `[` `]` | Shorter / longer slideshow interval (0.5 s steps) |
-| `Tab`, `Ctrl-B` | Show or hide the info pane |
-| `p` | Play the video in an mpv window, with sound |
+| `Tab`, `zi` | Show or hide the info pane |
+| `om` | Play the video in an mpv window, with sound |
 | `q` | Back to the gallery. In a slideshow, `q` stops it too. |
 | `Esc` | Stop the slideshow, or go back to the gallery |
 
@@ -181,7 +181,7 @@ interval and errors.
 
 phewr plays videos in the terminal with its own player. The player has no sound, no pause and no
 seek. It plays like an animated image and always keeps real time: if the decode or the terminal
-is too slow, it drops frames. `p` opens the video in a fullscreen mpv window with sound and all
+is too slow, it drops frames. `om` opens the video in a fullscreen mpv window with sound and all
 mpv controls. HDR videos (HLG, PQ, Dolby Vision 8.4, HDR10) play tone-mapped to SDR.
 
 | Key | Action |
@@ -189,7 +189,7 @@ mpv controls. HDR videos (HLG, PQ, Dolby Vision 8.4, HDR10) play tone-mapped to 
 | `←` `→`, `h` `j` / `k` `l` | Previous / next file |
 | `Space` | Pause / resume a running slideshow |
 | `Home` `End` | First / last file |
-| `p` | Continue in the mpv window, with sound |
+| `om` | Continue in the mpv window, with sound |
 | `q` `Esc` | Back to the gallery |
 | `?` | Help |
 

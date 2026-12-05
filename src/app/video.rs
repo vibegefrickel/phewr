@@ -372,7 +372,7 @@ impl App {
             && (self.is_video(index) || self.is_live(index) || self.reads_as_animated(index))
     }
 
-    /// True when the gallery cursor is on a file that plays, for `p` in the gallery.
+    /// True when the gallery cursor is on a file that plays, for `om` in the gallery.
     #[cfg(feature = "video")]
     pub(crate) fn selected_is_video(&self) -> bool {
         self.gallery
@@ -395,13 +395,13 @@ mod tests {
     use crate::app::ViewMode;
     use crate::test_support::{app_with, overdue};
 
-    /// `p` on a folder named like a video leaves no window request for the next Enter.
+    /// `om` on a folder named like a video leaves no window request for the next Enter.
     #[test]
     fn folder_with_video_name_never_plays() {
         let mut app = app_with(&["clips.mp4", "b.png"]);
         app.folder_count = 1;
         assert!(!app.opens_in_player(0));
-        assert!(!crate::test_support::char_key(&mut app, 'p'));
+        assert!(!crate::test_support::keys(&mut app, "om"));
         assert!(!app.take_video_window_request());
     }
 
@@ -461,19 +461,17 @@ mod tests {
     }
 
     #[test]
-    fn p_asks_for_mpv_window() {
-        use crate::test_support::char_key;
-
+    fn om_asks_for_mpv_window() {
         let mut app = app_with(&["a.png", "clip.mp4"]);
         app.gallery.cursor = 0;
         assert!(!app.selected_is_video());
-        char_key(&mut app, 'p');
-        assert_eq!(app.mode, ViewMode::Gallery, "p on a photo does nothing");
+        crate::test_support::keys(&mut app, "om");
+        assert_eq!(app.mode, ViewMode::Gallery, "om on a photo does nothing");
         assert!(!app.take_video_window_request());
 
         app.gallery.cursor = 1;
         assert!(app.selected_is_video());
-        char_key(&mut app, 'p');
+        crate::test_support::keys(&mut app, "om");
         assert_eq!(app.mode, ViewMode::Video);
         assert_eq!(app.current, 1);
         assert!(app.take_video_window_request());
@@ -482,7 +480,7 @@ mod tests {
         app.exit_video();
         app.enter_fullscreen_at(0);
         app.next();
-        char_key(&mut app, 'p');
+        crate::test_support::keys(&mut app, "om");
         assert_eq!(app.mode, ViewMode::Video, "the player view waits");
         assert!(app.take_video_window_request());
         assert!(app.take_window_keeps_player());
@@ -530,9 +528,9 @@ mod tests {
 
         press(&mut app, KeyCode::Enter);
         assert_eq!(app.mode, ViewMode::Fullscreen, "Enter does not retry");
-        char_key(&mut app, 'p');
+        crate::test_support::keys(&mut app, "om");
         assert_eq!(app.mode, ViewMode::Video);
-        assert!(app.take_video_window_request(), "p opens the mpv window");
+        assert!(app.take_video_window_request(), "om opens the mpv window");
 
         char_key(&mut app, 'q');
         assert_eq!(app.mode, ViewMode::Gallery, "q goes to the grid");

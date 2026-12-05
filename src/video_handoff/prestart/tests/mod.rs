@@ -147,7 +147,7 @@ fn overlays_drop_player() {
 
     let mut app = gallery_on_video();
     rest_until_started(&mut app, &decoder, due);
-    press(&mut app, KeyCode::Char('p'));
+    crate::test_support::keys(&mut app, "om");
     let (_log, mut runner) = crate::test_support::video::fake_runner();
     let mut state = state_with(VideoPlayer::Terminal, Rc::clone(&decoder));
     play_videos(&mut app, &mut state, &mut runner);

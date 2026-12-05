@@ -23,12 +23,12 @@ mod tests {
         FakeDecoder, FakeRunner, clip_info, fake_decoder, fake_runner, fullscreen_app_on_video,
         gallery_app_on_video, last_start, slideshow_video_app, state_with, video_app, window_state,
     };
-    use crate::test_support::{char_key, overdue};
+    use crate::test_support::{keys, overdue};
     use crate::video_handoff::play_videos;
     use std::rc::Rc;
     use std::time::Duration;
 
-    /// A slideshow in the terminal player that opened its video in the mpv window with `p`.
+    /// A slideshow in the terminal player that opened its video in the mpv window with `om`.
     fn slideshow_in_window() -> (App, LoopState, Rc<FakeDecoder>, FakeRunner) {
         let mut app = slideshow_video_app();
         let decoder = fake_decoder(clip_info());
@@ -36,7 +36,7 @@ mod tests {
         let (_log, mut runner) = fake_runner();
         play_videos(&mut app, &mut state, &mut runner);
         assert!(app.video.is_some());
-        char_key(&mut app, 'p');
+        keys(&mut app, "om");
         play_videos(&mut app, &mut state, &mut runner);
         assert!(app.watches_video_window());
         (app, state, decoder, runner)

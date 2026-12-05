@@ -118,6 +118,8 @@ pub(crate) struct App {
     /// Each draw sets it, in the gallery too: the pre-decode of the hovered cell needs the size.
     pub(crate) fullscreen_box: Rect,
     pub(crate) help_visible: bool,
+    /// The prefix key (`g`, `o`, `z`) that waits for its second key. The bar shows its hint.
+    pub(crate) key_prefix: Option<&'static str>,
     pub(crate) layout: ScreenLayout,
     pub(crate) mouse: MouseState,
     loaded_for_rect: Rect,
@@ -132,7 +134,7 @@ pub(crate) struct App {
     /// The motion of the Live Photo that the player plays. `current` stays on the still.
     #[cfg(feature = "video")]
     motion: Option<PathBuf>,
-    /// `p` asked for the mpv window. The run loop takes the request.
+    /// `om` asked for the mpv window. The run loop takes the request.
     #[cfg(feature = "video")]
     video_window_request: bool,
     /// The player view asked for the window: it waits with its last frame and plays again after.
@@ -263,6 +265,7 @@ impl App {
             image_rect: Rect::default(),
             fullscreen_box: Rect::default(),
             help_visible: false,
+            key_prefix: None,
             layout: ScreenLayout::default(),
             mouse: MouseState::default(),
             loaded_for_rect: Rect::default(),

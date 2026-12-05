@@ -206,7 +206,7 @@ short form:
   `start::query`, `answers::LateAnswerFilter`) since tuilibr phase 4 step 1 (2026-11-19).
 - `run_loop/mod.rs`: `LoopState` (the status note, the `VideoState`), `run`, the background polls,
   `render_images` and `next_timeout`.
-- `keys/`: the key handlers. `mod.rs` routes the overlays and the view modes. One file per view,
+- `keys/`: the key handlers. `mod.rs` routes the overlays, the prefix keys (`g`, `o`, `z`, one table per view for the handler and the which-key hint of the bar) and the view modes. One file per view,
   and `mouse/`.
 - `kitty_output/`: the Kitty writes of phewr per frame. Each `render_*` has a `*_to` twin that
   writes to any `Write`. `mod.rs` holds the fullscreen image and the video frame, `grid/` the
@@ -257,7 +257,7 @@ decisions. Read the long form before you change the code that an item names.
 - **Player real time (rule):** the terminal player never plays in slow motion. A slow decode or a
   slow terminal drops frames. If the frames lag the clock by more than `MAX_LAG` (300 ms),
   `Player::catch_up` starts ffmpeg again ahead of the clock. The player has no pause and no seek.
-  `p` opens the mpv window for all controls. The run loop waits until the next frame is due,
+  `om` opens the mpv window for all controls. The run loop waits until the next frame is due,
   10 ms while ffmpeg has no frame ready.
 - **Video player default:** `[video] player` defaults to `terminal`, and `builtin` maps to
   `terminal`. Without the temp file medium or without ffmpeg, a video opens in the mpv window
@@ -265,7 +265,7 @@ decisions. Read the long form before you change the code that an item names.
 - **Every playable file plays like a video** (the rule of the maintainer, 2026-11-19): a video,
   an animated image and a Live Photo loop in the grid, play silently in the terminal player from
   Enter in the grid and from each fullscreen step (`App::opens_in_player`, `App::enter_video`),
-  play at least one time in a running slideshow, open mpv with `p` from any view, and come back
+  play at least one time in a running slideshow, open mpv with `om` from any view, and come back
   to the previous view after mpv. None of them shows in `ViewMode::Fullscreen`, except the still
   of a Live Photo in a running slideshow before its motion, and the still of an animation or a
   Live Photo when no player can play at all (no ffmpeg and no mpv) with a note. A failed open of
@@ -312,7 +312,7 @@ decisions. Read the long form before you change the code that an item names.
   a folder switch forgets the window. The failure note names the file that mpv played, so for a
   Live Photo it names the motion. A neighbor video opens in a new mpv window. The window returns to the view
   that opened it: the grid stays the grid, and a running slideshow keeps the still of a Live
-  Photo behind the window. `p` in the player view keeps that view for every view that opened the player, also
+  Photo behind the window. `om` in the player view keeps that view for every view that opened the player, also
   the grid (`request_video_window_from_player`): the last frame stays while the window plays, the
   decoder stops, and after the exit the player plays the file again. phewr polls each mpv window every 100 ms until it exits. The window gets
   `--fs --native-fs=no` and `--hwdec=auto-safe`. `--input-commands` needs mpv 0.38 or later.

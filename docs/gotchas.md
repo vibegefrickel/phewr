@@ -18,7 +18,7 @@ This page holds the long form of each gotcha in `AGENTS.md`. Each item names the
   `Player::catch_up` starts ffmpeg again `RESTART_LEAD` (0.3 s) ahead of the clock, and the new
   run keeps the clock. A run whose clock passed the length of the clip while its frames lag
   ends at once. A restart without a frame is the end of the clip, not an error. The player has
-  no pause and no seek: it plays like an animated image, and `p` opens the mpv window for all
+  no pause and no seek: it plays like an animated image, and `om` opens the mpv window for all
   controls. The help popup holds the player and gets no frame. The run loop waits until the
   next frame is due, 10 ms while ffmpeg has no frame ready. Tests use `FakeDecoder` and never
   start a real ffmpeg or mpv.
@@ -108,7 +108,7 @@ This page holds the long form of each gotcha in `AGENTS.md`. Each item names the
   replaces the default `ab-loop` of mpv 0.41 in this window, `h` is free there. A neighbor video
   opens in a new mpv window (2026-11-18, before it played in the terminal player). The window
   returns to the view that opened it: the grid stays the grid, and the still of an animation or
-  of a Live Photo stays its still (`return_from_video`). `p` in the player view keeps that view
+  of a Live Photo stays its still (`return_from_video`). `om` in the player view keeps that view
   for every view that opened the player, also the grid (`request_video_window_from_player`,
   `window_keeps_player`, 2026-11-19: before, only a player from the fullscreen view stayed, and
   the maintainer landed in the grid after Cmd+Q): the last frame stays while the window plays,
@@ -165,7 +165,7 @@ This page holds the long form of each gotcha in `AGENTS.md`. Each item names the
   Enter or a middle click on the still played the motion one time and came back to the still,
   `enter_motion_at` and `finish_motion` are gone). `App::enter_video` sets the motion,
   `App::video_path` plays it, and `current` stays on the still, so a step from the motion steps
-  from the still. `q`, `Esc` and a right click go to the grid. `p` opens the motion in the mpv
+  from the still. `q`, `Esc` and a right click go to the grid. `om` opens the motion in the mpv
   window and comes back to the player. At the
   start of the motion, phewr reads both content identifiers on the UI thread (a `moov` above
   1 MB counts as no Live Photo). If they differ, the motion plays with a note. A running slideshow

@@ -6,7 +6,7 @@ use crate::mpv::Step;
 use crossterm::event::{KeyCode, KeyEvent};
 use std::io;
 
-/// The player has no pause and no seek: `p` opens the video in the mpv window. The player keeps
+/// The player has no pause and no seek: `om` opens the video in the mpv window. The player keeps
 /// its last frame on the screen while the window plays.
 ///
 /// `q` and Esc stop a running slideshow and go back. A step keeps the slideshow and gives the
@@ -17,7 +17,6 @@ pub(crate) fn handle_video_key(app: &mut App, key: KeyEvent) -> io::Result<bool>
         KeyCode::Left | KeyCode::Char('h' | 'j') => step(app, Step::Previous)?,
         KeyCode::Right | KeyCode::Char('k' | 'l') => step(app, Step::Next)?,
         KeyCode::Char('q') | KeyCode::Esc => leave_player(app)?,
-        KeyCode::Char('p') if !app.watches_video_window() => app.request_video_window_from_player(),
         KeyCode::Char('?') => {
             app.graphics_delete_all()?;
             app.help_visible = true;
@@ -167,11 +166,11 @@ mod tests {
     }
 
     #[test]
-    fn p_opens_mpv_window() {
+    fn om_opens_mpv_window() {
         let mut app = video_app();
         let decoder = with_player(&mut app);
 
-        assert!(!char_key(&mut app, 'p'));
+        assert!(!crate::test_support::keys(&mut app, "om"));
 
         assert!(app.video.is_none());
         assert!(!decoder.streaming(), "ffmpeg is gone");

@@ -88,3 +88,8 @@ pub(crate) fn draw_frame(app: &mut App, width: u16, height: u16) -> Option<Posit
         .unwrap();
     cursor
 }
+
+/// A key sequence such as the prefix keys `om`. Returns the quit flag of the last key.
+pub(crate) fn keys(app: &mut App, sequence: &str) -> bool {
+    sequence.chars().fold(false, |_, c| char_key(app, c))
+}

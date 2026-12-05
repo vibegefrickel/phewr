@@ -3,11 +3,13 @@
 
 use super::STYLES;
 use crate::app::{App, ViewMode};
+use crate::keys::prefix_keys;
 use ratatui::{prelude::*, widgets::Paragraph};
 use std::path::Path;
 use tuilibr::cells::to_u16;
 use tuilibr::frame::{
-    BarText, BarView, ModeView, SEPARATOR, display_width, draw_bar, split::NARROW_BELOW,
+    BarText, BarView, ModeView, SEPARATOR, display_width, draw_bar, prefix_hint,
+    split::NARROW_BELOW,
 };
 
 /// The middle texts and the right groups of one view.
@@ -20,9 +22,16 @@ pub(super) struct BarParts {
 
 /// The bar of a view: the mode block, the folder path and `parts`. phewr shows no clock and no
 /// icons. A slideshow has no status row.
-pub(super) fn draw_status_row(frame: &mut Frame<'_>, app: &App, area: Rect, parts: BarParts) {
+pub(super) fn draw_status_row(frame: &mut Frame<'_>, app: &App, area: Rect, mut parts: BarParts) {
     if area.height == 0 {
         return;
+    }
+    // The which-key hint after a prefix key goes first, so a narrow row keeps it.
+    let hint = app
+        .key_prefix
+        .and_then(|prefix| prefix_hint(prefix_keys(app.mode), prefix, STYLES.text));
+    if let Some(hint) = hint {
+        parts.middle.insert(0, hint);
     }
     let mode = mode_view(app);
     let left = folder_span(app, &mode, &parts.middle, area.width);

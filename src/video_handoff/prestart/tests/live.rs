@@ -200,7 +200,7 @@ fn mpv_window_drops_motion_player() {
     let decoder = fake_decoder(clip_info());
     rest_until_started(&mut app, &decoder, Instant::now());
 
-    char_key(&mut app, 'p');
+    crate::test_support::keys(&mut app, "om");
     let mut state = terminal(&decoder);
     let (log, mut runner) = fake_runner();
     play_videos(&mut app, &mut state, &mut runner);

@@ -139,7 +139,7 @@ fn mismatch_plays_with_note() {
 }
 
 #[test]
-fn p_in_player_opens_motion_and_returns_to_player() {
+fn om_in_player_opens_motion_and_returns_to_player() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = grid_on_still(dir.path(), LIVE_ID);
     let still = index_of(&app, "IMG_0001.JPG");
@@ -150,7 +150,7 @@ fn p_in_player_opens_motion_and_returns_to_player() {
     play_videos(&mut app, &mut state, &mut runner);
     app.graphics_out.take_bytes();
 
-    char_key(&mut app, 'p');
+    crate::test_support::keys(&mut app, "om");
     assert!(
         app.graphics_out.take_bytes().is_empty(),
         "the last frame stays on the screen"
@@ -181,7 +181,7 @@ fn p_in_player_opens_motion_and_returns_to_player() {
 }
 
 #[test]
-fn p_in_gallery_opens_motion() {
+fn om_in_gallery_opens_motion() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = grid_on_still(dir.path(), LIVE_ID);
     let still = index_of(&app, "IMG_0001.JPG");
@@ -189,7 +189,7 @@ fn p_in_gallery_opens_motion() {
     let mut state = terminal(&decoder);
     let (log, mut runner) = fake_runner();
 
-    char_key(&mut app, 'p');
+    crate::test_support::keys(&mut app, "om");
     play_videos(&mut app, &mut state, &mut runner);
 
     assert!(last_start(&log).contains("IMG_0001.MOV"));
@@ -204,7 +204,7 @@ fn failed_window_names_the_motion() {
     let mut app = grid_on_still(dir.path(), LIVE_ID);
     let mut state = terminal(&fake_decoder(clip_info()));
     let (_log, mut runner) = fake_runner();
-    char_key(&mut app, 'p');
+    crate::test_support::keys(&mut app, "om");
     play_videos(&mut app, &mut state, &mut runner);
 
     runner.window.take().unwrap().send(Some(2)).unwrap();
@@ -714,7 +714,7 @@ fn quit_in_window_during_motion_pauses_in_player() {
     play_videos(&mut app, &mut state, &mut runner);
     assert!(app.video.is_some());
 
-    char_key(&mut app, 'p');
+    crate::test_support::keys(&mut app, "om");
     play_videos(&mut app, &mut state, &mut runner);
     assert_eq!(log.borrow().len(), 1, "the window opens");
     assert_eq!(
@@ -742,10 +742,10 @@ fn quit_in_window_during_motion_pauses_in_player() {
     assert_eq!(decoder.starts().len(), 3, "the motion starts again");
 }
 
-/// `p` on the still of a running slideshow, before its motion: the player view waits for the
+/// `om` on the still of a running slideshow, before its motion: the player view waits for the
 /// window. The end of the window moves on, and a quit pauses the slideshow on the looping motion.
 #[test]
-fn p_on_slideshow_still_holds_the_slideshow() {
+fn om_on_slideshow_still_holds_the_slideshow() {
     for (code, moves_on) in [(Some(0), true), (Some(crate::mpv::USER_QUIT), false)] {
         let dir = tempfile::tempdir().unwrap();
         let mut app = running_slideshow(dir.path());
@@ -754,7 +754,7 @@ fn p_on_slideshow_still_holds_the_slideshow() {
         let mut state = terminal(&decoder);
         let (log, mut runner) = fake_runner();
 
-        char_key(&mut app, 'p');
+        crate::test_support::keys(&mut app, "om");
         play_videos(&mut app, &mut state, &mut runner);
         assert!(last_start(&log).contains("IMG_0001.MOV"));
         assert_eq!(app.mode, ViewMode::Video, "the player view waits");
@@ -787,7 +787,7 @@ fn end_of_window_during_motion_moves_on() {
     let (_log, mut runner) = fake_runner();
     app.slideshow_tick();
     play_videos(&mut app, &mut state, &mut runner);
-    char_key(&mut app, 'p');
+    crate::test_support::keys(&mut app, "om");
     play_videos(&mut app, &mut state, &mut runner);
 
     runner.window.take().unwrap().send(Some(0)).unwrap();

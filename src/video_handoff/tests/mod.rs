@@ -242,7 +242,7 @@ fn gallery_window_returns_to_player() {
     assert!(app.video.is_some(), "the grid opened the terminal player");
     app.graphics_out.take_bytes();
 
-    char_key(&mut app, 'p');
+    crate::test_support::keys(&mut app, "om");
     assert!(
         app.graphics_out.take_bytes().is_empty(),
         "the last frame stays on the screen"
@@ -272,7 +272,7 @@ fn gallery_window_returns_to_player() {
 }
 
 #[test]
-fn gallery_p_keeps_gallery() {
+fn gallery_om_keeps_gallery() {
     for mut state in [window_state(), terminal_state()] {
         let mut app = gallery_app_on_video(&["a.jpg", "clip.mp4", "b.jpg"], 1);
         app.gallery.cursor = 0;
@@ -280,7 +280,7 @@ fn gallery_p_keeps_gallery() {
         let (_log, mut runner) = fake_runner();
 
         play_videos(&mut app, &mut state, &mut runner);
-        assert_eq!(app.mode, ViewMode::Gallery, "p in the grid keeps the grid");
+        assert_eq!(app.mode, ViewMode::Gallery, "om in the grid keeps the grid");
         assert_eq!(app.gallery.cursor, 1);
 
         runner
@@ -385,7 +385,7 @@ fn mpv_start_failure_goes_back() {
 }
 
 /// A player from the fullscreen view on the second of `names` that opened its video in the
-/// mpv window with `p`.
+/// mpv window with `om`.
 fn fullscreen_player_in_window(
     names: &[&str],
     state: &mut crate::run_loop::LoopState,
@@ -395,7 +395,7 @@ fn fullscreen_player_in_window(
     play_videos(&mut app, state, runner);
     assert!(app.video.is_some());
     app.graphics_out.take_bytes();
-    char_key(&mut app, 'p');
+    crate::test_support::keys(&mut app, "om");
     assert!(
         app.graphics_out.take_bytes().is_empty(),
         "the last frame stays on the screen"
@@ -422,7 +422,7 @@ fn fullscreen_window_returns_to_player() {
     );
     play_videos(&mut app, &mut state, &mut runner);
     assert_eq!(decoder.starts().len(), 1, "no second ffmpeg");
-    char_key(&mut app, 'p');
+    crate::test_support::keys(&mut app, "om");
     assert!(!app.take_video_window_request(), "one window at a time");
 
     runner
@@ -446,7 +446,7 @@ fn gallery_window_step_keeps_player() {
     let (log, mut runner) = fake_runner();
     let mut app = gallery_app_on_video(&["a.jpg", "clip.mp4", "next.mov"], 1);
     play_videos(&mut app, &mut state, &mut runner);
-    char_key(&mut app, 'p');
+    crate::test_support::keys(&mut app, "om");
     play_videos(&mut app, &mut state, &mut runner);
     assert_eq!(starts(&log).len(), 1);
 
@@ -637,9 +637,9 @@ fn failed_animation_open_shows_still_with_note() {
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.mode, ViewMode::Fullscreen, "Enter does not retry");
 
-    char_key(&mut app, 'p');
+    crate::test_support::keys(&mut app, "om");
     play_videos(&mut app, &mut state, &mut runner);
-    assert_eq!(starts(&log).len(), 1, "p opens the mpv window");
+    assert_eq!(starts(&log).len(), 1, "om opens the mpv window");
     assert_eq!(app.mode, ViewMode::Video, "the player view waits");
 }
 

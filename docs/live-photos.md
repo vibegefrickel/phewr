@@ -220,7 +220,7 @@ read after a reboot.
   - With `current` on the still, `step_from_video` (`l` and `h` in mpv) steps from the still.
     This is the correct step for a pair.
 - A click on the middle of the picture does the same, for the mouse. Today, that click does
-  nothing. `p` opens the motion in the mpv window.
+  nothing. `om` opens the motion in the mpv window.
 - The status row shows one more fact for the still: `Live`. The side table gives it at no
   cost. The length of the motion needs one ffprobe of about 31 ms per still under the cursor.
   For this reason, the status row shows the length only after the motion played once, from the

@@ -3,7 +3,7 @@
 use crate::app::App;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::io;
-use tuilibr::{frame, text_field::edit_for_key};
+use tuilibr::text_field::edit_for_key;
 
 /// The keys of the search line: Enter applies the filter, Esc clears it, and the readline keys of
 /// `edit_for_key` edit the field. Only a change of the text runs the filter again.
@@ -61,14 +61,7 @@ pub(super) fn handle_gallery_key(app: &mut App, key: KeyEvent) -> io::Result<boo
                 app.start_slideshow();
             }
         }
-        #[cfg(feature = "video")]
-        KeyCode::Char('p') if app.selected_is_video() => {
-            app.graphics_delete_all()?;
-            app.enter_fullscreen_selected();
-            app.request_video_window();
-        }
         KeyCode::Tab => app.toggle_info()?,
-        KeyCode::Char('b') if frame::is_list_key(&key) => app.toggle_info()?,
         KeyCode::Char('B') => app.toggle_layout()?,
         // A zoom marks the grid dirty, and the next grid write deletes the old pictures.
         KeyCode::Char('+' | '=') => {
@@ -86,7 +79,7 @@ pub(super) fn handle_gallery_key(app: &mut App, key: KeyEvent) -> io::Result<boo
         KeyCode::Char('a') => {
             app.select_all_filtered();
         }
-        KeyCode::Char('A') => {
+        KeyCode::Char('x') => {
             app.clear_selection();
         }
         code => {
@@ -111,7 +104,7 @@ fn move_cursor(app: &mut App, code: KeyCode, ctrl: bool) -> bool {
         KeyCode::PageUp => app.gallery.move_page_up(),
         KeyCode::PageDown => app.gallery.move_page_down(),
         KeyCode::Char('f') if ctrl => app.gallery.move_page_down(),
-        KeyCode::Char('g') | KeyCode::Home => app.gallery.move_to_first(),
+        KeyCode::Home => app.gallery.move_to_first(),
         KeyCode::Char('G') | KeyCode::End => app.gallery.move_to_last(),
         _ => return false,
     }
@@ -123,7 +116,7 @@ mod tests {
     use crate::app::ViewMode;
 
     use crate::test_support::{
-        char_key, folder_app, gallery_app, press, press_with, text, wait_until,
+        char_key, folder_app, gallery_app, keys, press, press_with, text, wait_until,
     };
     use crossterm::event::{KeyCode, KeyModifiers};
     use std::fs;
@@ -241,7 +234,11 @@ mod tests {
         char_key(&mut app, 'b');
         assert_eq!(app.gallery.cursor, 8, "b without Ctrl does nothing");
         char_key(&mut app, 'g');
-        assert_eq!(app.gallery.cursor, 0);
+        assert_eq!(app.gallery.cursor, 8, "g alone waits for its second key");
+        assert_eq!(app.key_prefix, Some("g"));
+        char_key(&mut app, 'g');
+        assert_eq!(app.gallery.cursor, 0, "gg goes to the first entry");
+        assert_eq!(app.key_prefix, None);
         press(&mut app, KeyCode::End);
         assert_eq!(app.gallery.cursor, 8);
         press(&mut app, KeyCode::Home);
@@ -258,7 +255,7 @@ mod tests {
         assert!(!app.is_marked(0));
         char_key(&mut app, 'a');
         assert_eq!(app.selection.len(), 4);
-        char_key(&mut app, 'A');
+        char_key(&mut app, 'x');
         assert!(app.selection.is_empty());
 
         press(&mut app, KeyCode::Right);
@@ -303,12 +300,14 @@ mod tests {
         press(&mut app, KeyCode::Tab);
         assert_ne!(app.info_visible, info);
         assert!(text(&app.graphics_out.take_bytes()).contains("a=d"));
+        keys(&mut app, "zi");
+        assert_eq!(app.info_visible, info, "zi toggles the info pane like Tab");
         press_with(&mut app, KeyCode::Char('b'), KeyModifiers::CONTROL);
-        assert_eq!(
-            app.info_visible, info,
-            "Ctrl-B toggles the info pane like Tab"
-        );
-        assert_eq!(app.gallery.cursor, 0, "Ctrl-B pages no more");
+        assert_eq!(app.info_visible, info, "Ctrl-B is gone");
+        // A key that the prefix table does not list only ends the prefix.
+        keys(&mut app, "zq");
+        assert_eq!(app.key_prefix, None);
+        assert_eq!(app.mode, ViewMode::Gallery);
         press(&mut app, KeyCode::Tab);
         char_key(&mut app, 'B');
         assert_eq!(app.pane_layout, Layout::Minimal);
@@ -412,18 +411,21 @@ mod tests {
         assert_eq!(app.mode, ViewMode::Gallery);
     }
 
-    /// Types `text` into an open search line.
-    fn type_text(app: &mut crate::app::App, text: &str) {
-        for character in text.chars() {
-            char_key(app, character);
-        }
+    /// The prefix letters `g`, `o` and `z` go into the search line, not to the prefix keys.
+    #[test]
+    fn search_line_takes_prefix_letters() {
+        let mut app = gallery_app(3);
+        char_key(&mut app, '/');
+        keys(&mut app, "zoo");
+        assert_eq!(app.gallery.search_query.text(), "zoo");
+        assert_eq!(app.key_prefix, None);
     }
 
     #[test]
     fn search_cursor_moves_and_inserts() {
         let mut app = gallery_app(3);
         char_key(&mut app, '/');
-        type_text(&mut app, "bc");
+        keys(&mut app, "bc");
         press(&mut app, KeyCode::Home);
         assert_eq!(app.gallery.search_query.cursor(), 0);
         char_key(&mut app, 'a');
@@ -452,7 +454,7 @@ mod tests {
     fn search_word_keys() {
         let mut app = gallery_app(3);
         char_key(&mut app, '/');
-        type_text(&mut app, "red car");
+        keys(&mut app, "red car");
         press_with(&mut app, KeyCode::Left, KeyModifiers::ALT);
         assert_eq!(
             app.gallery.search_query.cursor(),
@@ -465,7 +467,7 @@ mod tests {
             "red ",
             "Ctrl-K deletes to the end"
         );
-        type_text(&mut app, "big car");
+        keys(&mut app, "big car");
         press_with(&mut app, KeyCode::Char('w'), KeyModifiers::CONTROL);
         assert_eq!(
             app.gallery.search_query.text(),

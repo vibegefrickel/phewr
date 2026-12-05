@@ -5,7 +5,7 @@
 //! terminal scales the frame to the window with `c=` and `r=`.
 //!
 //! The player keeps real time: a slow decode or a slow terminal drops frames, and a clip never
-//! plays in slow motion. It has no pause, no seek and no sound: `p` opens the video in the mpv
+//! plays in slow motion. It has no pause, no seek and no sound: `om` opens the video in the mpv
 //! window.
 
 use std::path::{Path, PathBuf};

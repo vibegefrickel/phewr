@@ -22,20 +22,20 @@ const GALLERY_COLUMN: &[Section<'static>] = &[
         "Gallery",
         &[
             ("h/j/k/l, click", "Move in the grid"),
-            ("g / G, Home / End", "First / last"),
+            ("gg / G, Home / End", "First / last"),
             ("Enter, double-click", "Open image or folder"),
             ("Backspace", "Parent folder"),
             ("+ / -, Shift+wheel", "Grid size (Shift if sent)"),
             ("0", "Reset thumbnail size"),
             ("Wheel", "Scroll the grid"),
             ("PgDn/PgUp, ^f", "Page down / up"),
-            ("Tab, ^b, r-click", "Toggle info pane"),
+            ("Tab, zi, r-click", "Toggle info pane"),
             ("B", "Minimal / maximal layout"),
             ("s", "Slideshow from cursor"),
             #[cfg(feature = "video")]
-            ("p", "Open in the mpv window"),
+            ("om", "Open in the mpv window"),
             ("Space", "Mark, yazi selects on quit"),
-            ("a / A", "Mark all / clear marks"),
+            ("a / x", "Mark all / clear marks"),
             ("/", "Search"),
             ("?", "Toggle help"),
             ("q", "Quit"),
@@ -51,7 +51,7 @@ const GALLERY_COLUMN: &[Section<'static>] = &[
 ];
 
 /// The right column without the Kitty section: the fullscreen view with the video player, and
-/// the mouse. The player has no sound, so the `p` row names the mpv window "with sound".
+/// the mouse. The player has no sound, so the `om` row names the mpv window "with sound".
 const FULLSCREEN_SECTIONS: [Section<'static>; 2] = [
     (
         "Fullscreen / video player",
@@ -62,11 +62,11 @@ const FULLSCREEN_SECTIONS: [Section<'static>; 2] = [
             ("+ / -, wheel", "Zoom in / out (image)"),
             ("0", "Reset zoom to fit (image)"),
             ("h/j/k/l, drag", "Pan when zoomed (image)"),
-            ("Tab, ^b, r-click", "Toggle info pane (image)"),
+            ("Tab, zi, r-click", "Toggle info pane (image)"),
             ("B", "Minimal / maximal (image)"),
             ("s", "Slideshow on / off (image)"),
             #[cfg(feature = "video")]
-            ("p", "Open in mpv, with sound"),
+            ("om", "Open in mpv, with sound"),
             ("Space", "Pause / resume slideshow"),
             ("[ / ]", "Interval -/+ (image)"),
             ("q / Esc", "Back to gallery"),
@@ -95,6 +95,7 @@ pub(super) fn draw_help_popup(
         columns: [GALLERY_COLUMN, &right],
         key_width: KEY_WIDTH,
         text_width: TEXT_WIDTH,
+        hint: None,
     };
     draw_help(frame, area, &view);
 }
