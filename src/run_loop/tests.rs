@@ -373,19 +373,16 @@ fn state_starts_without_status() {
     assert_eq!(state.video.player, crate::config::VideoPlayer::Window);
 }
 
-/// A filter that owes one late Kitty answer and no OSC 10 answer.
-fn owing_kitty_answer() -> LateAnswerFilter {
-    LateAnswerFilter::new(LateAnswers {
-        kitty: 1,
-        foreground: false,
-    })
+/// A filter that owes no OSC 10 answer. It still drops each whole Kitty answer.
+fn answer_filter() -> LateAnswerFilter {
+    LateAnswerFilter::new(LateAnswers { foreground: false })
 }
 
 #[test]
 fn late_answer_keeps_note() {
     let mut app = gallery_app(3);
     let mut state = LoopState::new(&Config::default());
-    state.answers = owing_kitty_answer();
+    state.answers = answer_filter();
     state.status = Some("note".into());
     let alt_underscore = Event::Key(KeyEvent::new(KeyCode::Char('_'), KeyModifiers::ALT));
     assert!(!handle_input(&mut app, &mut state, &alt_underscore).unwrap());
@@ -450,7 +447,7 @@ fn self_check_answer_wins_over_an_owed_probe_answer() {
     app.screen.record(7, 16);
     let mut state = LoopState::new(&Config::default());
     // The probe answer timed out and never comes. The first Kitty answer is an ENOENT.
-    state.answers = owing_kitty_answer();
+    state.answers = answer_filter();
     for event in key_events(b"\x1b_Gi=7,p=1;ENOENT: image not found\x1b\\") {
         assert!(!handle_input(&mut app, &mut state, &event).unwrap());
     }
@@ -469,7 +466,7 @@ fn late_probe_answer_then_self_check_answer() {
     app.screen = Screen::default().with_self_check(true);
     app.screen.record(7, 16);
     let mut state = LoopState::new(&Config::default());
-    state.answers = owing_kitty_answer();
+    state.answers = answer_filter();
     let mut input = b"\x1b_Gi=31;OK\x1b\\".to_vec();
     input.extend_from_slice(b"\x1b_Gi=7,p=1;ENOENT: image not found\x1b\\");
     for event in key_events(&input) {
@@ -485,10 +482,7 @@ fn self_check_answer_leaves_a_late_foreground_owed() {
     app.screen = Screen::default().with_self_check(true);
     app.screen.record(7, 16);
     let mut state = LoopState::new(&Config::default());
-    state.answers = LateAnswerFilter::new(LateAnswers {
-        kitty: 0,
-        foreground: true,
-    });
+    state.answers = LateAnswerFilter::new(LateAnswers { foreground: true });
     // An ENOENT that nobody owes, then the late OSC 10 answer. Its `/` opens the search.
     let mut input = b"\x1b_Gi=7,p=1;ENOENT: image not found\x1b\\".to_vec();
     input.extend_from_slice(b"\x1b]10;rgb:ff/ff/ff\x1b\\");

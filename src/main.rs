@@ -416,23 +416,14 @@ mod tests {
                 StartAnswers {
                     cell_px: Some((10, 20)),
                     probe: None,
-                    late_answers: LateAnswers {
-                        kitty: 1,
-                        foreground: false,
-                    },
+                    late_answers: LateAnswers { foreground: false },
                     foreground: Some([200, 200, 200]),
                 }
             },
         );
         assert_eq!((start.cell.width, start.cell.height), (10, 20));
         assert!(start.cell_from_terminal);
-        assert_eq!(
-            start.owed,
-            LateAnswers {
-                kitty: 1,
-                foreground: false
-            }
-        );
+        assert_eq!(start.owed, LateAnswers { foreground: false });
         assert_eq!(start.foreground, Some([200, 200, 200]));
         assert_eq!(start.backend.transfer(), Transfer::Direct);
         assert_eq!(start.backend.loops(), Loops::Ticks);
