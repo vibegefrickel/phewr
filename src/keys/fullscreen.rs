@@ -8,8 +8,7 @@ use std::io;
 pub(crate) fn handle_fullscreen_key(app: &mut App, key: KeyEvent) -> io::Result<bool> {
     match key.code {
         KeyCode::Char('?') => {
-            app.graphics_delete_all()?;
-            app.help_visible = true;
+            app.open_help()?;
         }
         // `Esc` stops a running slideshow first. `q` goes back in one press: `enter_gallery` ends
         // the slideshow.

@@ -417,10 +417,15 @@ decisions. Read the long form before you change the code that an item names.
 The generic Kitty layer lives in `tuilibr::pictures::kitty`. A change of it goes into tuilibr. The writes per frame (`kitty_output/`), the grid loops, `LateAnswerFilter` and the key handling of the answers stay in phewr.
 
 - **Kitty images are not ratatui widgets.** ratatui draws the frame, then phewr writes the
-  pictures at the cell positions of the last draw. A popup must delete the pictures first
-  (`graphics_delete_all`), because Kitty draws them above the text. A zoom or a resize calls
-  `mark_dirty`, and the grid write deletes the old pictures itself. A key handler deletes the
-  pictures only before an overlay or a pane change (`App::change_panes`). A delete without a later draw leaves black cells.
+  pictures at the cell positions of the last draw. Kitty draws a picture above the text. The help
+  box opens through `App::open_help` (2026-12-07). If the terminal answered OSC 11
+  (`tuilibr::frame::ground`), the box paints that ground, and every picture goes under the cells
+  (`Placements::cover`, `below_backgrounds`). Without the answer, `open_help` deletes the
+  pictures (`graphics_delete_all`), and no picture goes out while the box shows
+  (`App::help_hides_pictures`). A zoom or a resize calls `mark_dirty`, and the grid write deletes
+  the old pictures itself. A key handler deletes the pictures only before a pane change
+  (`App::change_panes`) or before a help box without a ground. A delete without a later draw
+  leaves black cells.
   Every Kitty write runs in an `Update` of the `Screen`: the grid pass, the loops, the icons,
   the fullscreen picture and the player frame (2026-11-19). An `Update` writes one synchronized
   update and saves and restores the terminal cursor. Do not write a Kitty sequence outside it.

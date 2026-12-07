@@ -38,8 +38,8 @@ pub(crate) fn render_fullscreen_image_to(app: &mut App, out: &mut impl Write) ->
             &kitty::DisplayOptions {
                 columns: placement.columns,
                 rows: placement.rows,
-                // The slideshow badge sits on top of the picture.
-                below_backgrounds: app.slideshow_running(),
+                // The slideshow badge and the help box sit on top of the picture.
+                below_backgrounds: app.slideshow_running() || app.help_visible,
                 ..kitty::DisplayOptions::default()
             },
         )?;
@@ -73,8 +73,8 @@ pub(crate) fn render_video_frame(app: &mut App) -> io::Result<()> {
 /// Write the current video frame. Returns `true` when the frame went out.
 ///
 /// The terminal scales the frame to the cell box (`c=`, `r=`), in a synchronized update. With
-/// `clear`, the update first removes all placements, and nothing flashes. The help popup gets
-/// no frame: Kitty draws a picture above the text.
+/// `clear`, the update first removes all placements, and nothing flashes. A help popup that hides
+/// the pictures gets no frame. A covering help popup gets the frame under its cells.
 #[cfg(feature = "video")]
 pub(crate) fn render_video_frame_to(
     app: &App,
@@ -85,7 +85,7 @@ pub(crate) fn render_video_frame_to(
         .video
         .as_ref()
         .and_then(|v| v.current_frame.as_ref())
-        .filter(|_| !app.help_visible);
+        .filter(|_| !app.help_hides_pictures());
     let Some(frame) = frame else {
         out.flush()?;
         return Ok(false);
@@ -114,7 +114,7 @@ pub(crate) fn render_video_frame_to(
             transmit_only: false,
             columns: None,
             rows: None,
-            below_backgrounds: app.slideshow_running(),
+            below_backgrounds: app.slideshow_running() || app.help_visible,
             transient: true,
         },
     )?;

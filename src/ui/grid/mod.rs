@@ -84,8 +84,8 @@ fn draw_cell_icon(
     let shape =
         icons::icon_rect(thumb, app.cell_px).filter(|area| grid.rect.intersection(*area) == *area);
     if let Some(area) = shape {
-        // The help popup hides the icons.
-        if !app.help_visible {
+        // A help popup that hides the pictures hides the icons.
+        if !app.help_hides_pictures() {
             if app.grid_icons.as_images() {
                 grid.icons.push(IconCell {
                     cell: vis_idx,
@@ -102,7 +102,7 @@ fn draw_cell_icon(
     if !grid.rect.contains(center) {
         return None;
     }
-    if !app.help_visible {
+    if !app.help_hides_pictures() {
         frame
             .buffer_mut()
             .set_string(center.x, center.y, icon.symbol(), STYLES.dim);

@@ -238,9 +238,9 @@ pub(crate) fn poll_background(app: &mut App, pending_emits: &mut Vec<usize>) {
 /// loop only `draw_pass` calls this. `true` asks for a second draw: the pictures of a full
 /// render cover the text.
 pub(crate) fn render_images(app: &mut App, pending_emits: &mut Vec<usize>) -> io::Result<bool> {
-    // The key that closes the help renders the view again. No picture goes out while the help is
-    // open, not even a late thumbnail.
-    if app.help_visible {
+    // The key that closes the help renders the view again. While the help hides the pictures, no
+    // picture goes out, not even a late thumbnail. A covering help box lets them go out under it.
+    if app.help_hides_pictures() {
         pending_emits.clear();
         return Ok(false);
     }

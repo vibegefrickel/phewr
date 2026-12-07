@@ -2,19 +2,20 @@
 
 ## Handoff
 
-- Date: 2026-11-29
-- Commit: 93c9873 (tuilibr `60f8cd3`)
-- Done: phewr follows every tuilibr merge up to `60f8cd3` (thumbnail-v24, loop-v2, v5 cubes, shared HDR math).
-- Done: the audit of 2026-11-29 found 20 findings, all fixed in `920bfbc` (list in "Done"). Finding 19: the cache migration is gone, `ZoomValue::Rows` stays.
-- Done: the review of `920bfbc` found 4 small findings. The worker `fix-status-size` fixed 3 (`7693c08`: the PSD header size, the leap second date, tests for `status_size`). The stale line in `docs/app-state.md` is fixed (uncommitted).
-- Open (agent): nothing from this session.
-- Open (user): commit `docs/app-state.md` and this file. Push tuilibr before phewr.
-- Open (user): make sure that no other Mac has `~/Library/Caches/phewr`: phewr no longer moves it.
-- Open (user): try by hand: `?` over a playing clip, Home on the first file, `q` after steps, Esc in a search, Tab during a slideshow, a RAW and a PSD folder (the status row shows the size at once).
-- Open (user): the rest of the test run: step 14 points 3 to 8, herdr Part 2, Shift+wheel, the loss limit, the phase 7 scenarios.
+- Date: 2026-12-07
+- Commit: 0524252 (tuilibr `609a0b3` plus the uncommitted audit fixes of tuilibr-b0)
+- Done: the thumbnail job reads the file stamp before the decode and passes it to `ThumbnailCache::insert_stamped`. A file that changes after the decode parks no stale picture.
+- Done: new test `file_changed_after_decode_is_not_parked`. The `std::path::absolute` call in `scanner/mod.rs` stays, because mpv and the status row also expect absolute paths.
+- Done: a parked picture that comes back keeps its decode stamp (`take_parked_stamped`).
+- Done: the help box covers the pictures when the terminal answered OSC 11 (`App::open_help`, `Placements::cover`). Without the answer, it deletes them as before. AGENTS.md and `docs/gotchas.md` hold the rule.
+- Open (user): try the help box by hand in Ghostty over the grid, a fullscreen picture, a playing clip and a running slideshow.
+- Open (agent): `save_into` reads the disk cache key after the decode, so a half-copied file can go into the disk cache under the key of the full file. This problem existed before this session.
+- Open (agent): no test covers a file that changes during the decode. A test needs a gate in `decode_thumbnail`.
+- Open (user): commit tuilibr first, then phewr. phewr does not build against the committed tuilibr.
+- Open (user): the open points of 2026-11-29 stay: no other Mac has `~/Library/Caches/phewr`, the tests by hand, and the rest of the test run.
 - Open (known limit): if the yazi plugin `phewr-select` is missing, `ya emit plugin` still exits with 0, so the list file of the marks stays in `$TMPDIR`.
 - Open (known limit): a RAW shows the size of its embedded JPEG in the status row (`shortcut:` in `status_size`). The info pane shows the real size.
-- Health: `just check` passes (merge check of `7693c08`, tuilibr `60f8cd3`). No workers, no stashes.
+- Health: `just check` passes (753 tests, lean set 730) on the tuilibr working tree. No workers, no stashes.
 
 Main goal: **phewr is a speed-focused viewer for all common image and video formats in the terminal, with full mouse support.**
 

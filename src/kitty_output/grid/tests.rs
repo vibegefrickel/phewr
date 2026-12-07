@@ -100,6 +100,36 @@ fn tiny_terminal_places_nothing_outside_the_grid() {
     assert!(outside > 0, "the test needs a cell outside the grid");
 }
 
+/// With a known terminal ground, the help box covers the thumbnails: they move under the cells
+/// without a delete or a transfer, and they move back when the help closes.
+#[test]
+fn help_covers_thumbnails_under_the_cells() {
+    let _ground = tuilibr::frame::test_ground(Some([30, 30, 46]));
+    let below = format!("z={}", tuilibr::pictures::kitty::BELOW_BACKGROUNDS);
+    let mut app = thumbnail_app(3);
+    app.graphics_storage_dirty = true;
+    let mut out = Vec::new();
+    place_visible(&mut app, &mut out);
+
+    app.open_help().unwrap();
+    let opened = text(&app.graphics_out.take_bytes());
+    out.clear();
+    place_visible(&mut app, &mut out);
+    let covered = text(&out);
+
+    app.help_visible = false;
+    out.clear();
+    place_visible(&mut app, &mut out);
+    let closed = text(&out);
+
+    assert!(!opened.contains(DELETE_ALL), "the help keeps the pictures");
+    assert!(!covered.contains(TRANSMIT) && !covered.contains(DELETE_ALL));
+    assert_eq!(covered.matches(PLACE).count(), 3);
+    assert_eq!(covered.matches(&below).count(), 3, "{covered}");
+    assert_eq!(closed.matches(PLACE).count(), 3);
+    assert!(!closed.contains(&below), "{closed}");
+}
+
 #[test]
 fn transmits_once_then_places_by_id() {
     let mut app = thumbnail_app(3);

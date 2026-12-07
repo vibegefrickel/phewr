@@ -36,8 +36,7 @@ pub(super) fn handle_gallery_key(app: &mut App, key: KeyEvent) -> io::Result<boo
     match key.code {
         KeyCode::Char('q') => return Ok(true),
         KeyCode::Char('?') => {
-            app.graphics_delete_all()?;
-            app.help_visible = true;
+            app.open_help()?;
         }
         KeyCode::Char('/') => {
             app.gallery.search_active = true;

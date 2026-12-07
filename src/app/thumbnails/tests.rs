@@ -21,7 +21,7 @@ fn result(generation: u32, index: usize, phase: ThumbPhase, sharp: bool) -> Thum
         generation,
         index,
         phase,
-        image: ThumbImage::of(Some(RgbaImage::new(1, 1).into()), sharp),
+        image: ThumbImage::of(Some(RgbaImage::new(1, 1).into()), sharp, None),
         animated: None,
     }
 }

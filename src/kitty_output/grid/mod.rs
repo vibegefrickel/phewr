@@ -59,6 +59,9 @@ pub(super) fn write_grid_to<W: Write + ?Sized>(
     deleted.extend(app.thumb_cache.take_evicted_ids());
     deleted.extend(app.grid_loops.player.take_stale());
     let (stills, icon_cells, started) = grid_frame(app, &mut frame, &mut deleted);
+    if app.help_visible {
+        frame.cover();
+    }
     app.screen.write_frame(
         update,
         app.graphics,

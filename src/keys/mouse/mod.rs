@@ -42,9 +42,7 @@ fn regions(app: &App) -> ui::Panes {
 /// omnibox does nothing. Returns `true` for such a click.
 fn shared_click(app: &mut App, regions: &ui::Panes, at: Position) -> io::Result<bool> {
     if regions.status.contains(at) {
-        app.graphics_delete_all()?;
-        app.help_visible = true;
-        app.needs_render = true;
+        app.open_help()?;
         return Ok(true);
     }
     Ok(regions.omnibox.contains(at) || regions.info.is_some_and(|info| info.contains(at)))

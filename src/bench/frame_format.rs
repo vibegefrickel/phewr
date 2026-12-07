@@ -12,7 +12,7 @@ fn timings() {
         let image = RgbaImage::from_pixel(w, h, image::Rgba([1, 2, 3, 255]));
         let keys = Keys {
             first: &|f| format!("a=f,q=2,f={f},s={w},v={h},i=7,z=83,N=1"),
-            chunk: "a=f,",
+            chunk: "a=f,q=2,",
         };
         for name in ["scan and copy", "copy only (scan once)", "as is (RGBA)"] {
             let mut times = Vec::new();

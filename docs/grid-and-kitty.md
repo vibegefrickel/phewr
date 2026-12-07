@@ -95,7 +95,8 @@ the picture plan). It holds `Placements`, `Screen`, `Update` and `Layer`.
 
 - The app puts the places of a frame into `Placements`: `place`, `place_under` (below the cell
   grounds), `place_over` (a preview that keeps its place while its sharp picture
-  waits), `keep` (stored, without a place) and `hide` (an overlay frame places no picture).
+  waits), `keep` (stored, without a place), `cover` (an overlay frame puts every picture under
+  the cells, phewr calls it while the help shows) and `hide` (an overlay frame places no picture).
 - One `Screen::write_frame` (or `flush`) writes one synchronized update: the
   deletes, the removed placements, the transfers up to the byte cap in the order of the frame,
   the changed placements, and the trim of the budget.

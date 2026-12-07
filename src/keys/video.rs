@@ -18,8 +18,7 @@ pub(crate) fn handle_video_key(app: &mut App, key: KeyEvent) -> io::Result<bool>
         KeyCode::Right | KeyCode::Char('k' | 'l') => step(app, Step::Next)?,
         KeyCode::Char('q') | KeyCode::Esc => leave_player(app)?,
         KeyCode::Char('?') => {
-            app.graphics_delete_all()?;
-            app.help_visible = true;
+            app.open_help()?;
         }
         // On the first or last file, the jump does nothing, and the deleted picture must draw again.
         KeyCode::Home | KeyCode::End => {

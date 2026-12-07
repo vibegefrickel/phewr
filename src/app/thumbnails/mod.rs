@@ -49,16 +49,17 @@ const MAX_ANIMATION_FLAGS: usize = 65_536;
 
 /// A preview job sends a sharp picture on a cache hit.
 pub(super) enum ThumbImage {
-    Sharp(GridPicture),
+    /// The stamp of the file at the decode: the park keeps it.
+    Sharp(GridPicture, Option<FileStamp>),
     Preview(GridPicture),
     /// The decode failed or the cache read missed. The slot still comes free.
     Miss,
 }
 
 impl ThumbImage {
-    fn of(picture: Option<GridPicture>, sharp: bool) -> Self {
+    fn of(picture: Option<GridPicture>, sharp: bool, stamp: Option<FileStamp>) -> Self {
         match picture {
-            Some(picture) if sharp => Self::Sharp(picture),
+            Some(picture) if sharp => Self::Sharp(picture, stamp),
             Some(picture) => Self::Preview(picture),
             None => Self::Miss,
         }
@@ -161,7 +162,9 @@ impl App {
             self.slots_of(result.phase).running.remove(&result.index);
             self.store_animation_flag(result.index, result.animated);
             let stored = match result.image {
-                ThumbImage::Sharp(picture) => self.store_thumbnail(result.index, picture, true),
+                ThumbImage::Sharp(picture, stamp) => {
+                    self.store_stamped(result.index, picture, true, stamp)
+                }
                 ThumbImage::Preview(picture) => self.store_thumbnail(result.index, picture, false),
                 ThumbImage::Miss => {
                     match result.phase {
@@ -245,6 +248,17 @@ impl App {
         picture: impl Into<GridPicture>,
         sharp: bool,
     ) -> bool {
+        self.store_stamped(index, picture, sharp, None)
+    }
+
+    /// `stamp` is the file stamp at the decode. Without it, the park reads the stamp itself.
+    fn store_stamped(
+        &mut self,
+        index: usize,
+        picture: impl Into<GridPicture>,
+        sharp: bool,
+        stamp: Option<FileStamp>,
+    ) -> bool {
         if sharp {
             if self.thumb_cache.is_sharp(&index) {
                 return false;
@@ -253,7 +267,11 @@ impl App {
             self.thumb_jobs.previews.waiting.remove_key(&index);
             self.thumb_jobs.cache_reads.waiting.remove_key(&index);
             self.thumb_jobs.cache_misses.remove(&index);
-            if let Some(old_id) = self.thumb_cache.insert(index, picture) {
+            let old_id = match stamp {
+                Some(stamp) => self.thumb_cache.insert_stamped(index, picture, stamp),
+                None => self.thumb_cache.insert(index, picture),
+            };
+            if let Some(old_id) = old_id {
                 self.stale_image_ids.push((index, old_id));
             }
             return true;
@@ -336,8 +354,8 @@ impl App {
         let Some(path) = self.images.get(index) else {
             return;
         };
-        if let Some(parked) = self.thumb_cache.take_parked(path, key) {
-            self.store_thumbnail(index, parked, true);
+        if let Some((parked, stamp)) = self.thumb_cache.take_parked_stamped(path, key) {
+            self.store_stamped(index, parked, true, Some(stamp));
             return;
         }
         if self.wants_preview(index) {
@@ -407,6 +425,12 @@ impl App {
                     return (ThumbImage::Miss, None);
                 }
                 let entry = LazyEntry::new(&cache_dir, &path, target);
+                // The stamp comes before the decode, so a file that changes later parks nothing.
+                // A preview after a missed cache read computes no cache key.
+                let stamp = match phase {
+                    ThumbPhase::Preview if missed => None,
+                    _ => entry.get().map(|entry| entry.stamp),
+                };
                 let (image, sharp) = match phase {
                     ThumbPhase::CacheRead => (entry.load(), true),
                     ThumbPhase::Preview => preview_or_cached(&path, target, &entry, !missed),
@@ -429,7 +453,7 @@ impl App {
                     }
                     pad_for_grid(image, target, cell_px, sharp)
                 });
-                (ThumbImage::of(picture, sharp), animated)
+                (ThumbImage::of(picture, sharp, stamp), animated)
             });
         });
     }
@@ -581,6 +605,37 @@ mod folder_switch_tests {
         assert!(!app.thumb_cache.contains(&b));
         assert!(app.thumbnails_pending());
         assert_eq!(app.thumb_cache.parked_count(), 1);
+    }
+
+    /// The park keeps the stamp of the decode: a file that changed after it parks nothing.
+    #[test]
+    fn file_changed_after_decode_is_not_parked() {
+        let dir = test_dir();
+        let root = fs::canonicalize(dir.path()).unwrap();
+        let other = root.join("other");
+        fs::create_dir(&other).unwrap();
+        let mut app = app_with_files(&root, &["a.png"]);
+        let cache = test_dir();
+        app.disk_cache_dir = cache.path().join("cache");
+        let scan = |app: &mut crate::app::App, dir: &std::path::Path| {
+            app.switch_to_dir(dir);
+            wait_until(|| {
+                app.refresh_from_scanner();
+                !app.is_scanning()
+            });
+        };
+        scan(&mut app, &root);
+        let a = app.filenames.iter().position(|n| n == "a.png").unwrap();
+        let rect = app.gallery.thumb_box();
+        decode_sharp(&mut app, a, rect);
+        // A new length changes the stamp also within one mtime tick.
+        RgbaImage::new(16, 16).save(root.join("a.png")).unwrap();
+
+        scan(&mut app, &other);
+        scan(&mut app, &root);
+        app.spawn_thumb_decode(a, rect);
+        assert!(!app.thumb_cache.contains(&a), "the stale picture came back");
+        assert!(app.thumbnails_pending(), "the changed file decodes again");
     }
 
     #[test]

@@ -323,6 +323,22 @@ impl App {
         })
     }
 
+    /// Open the help box. With a known terminal ground, the box covers the pictures and the
+    /// pictures stay under the cells. Without it, Kitty draws them above the box, so they go.
+    pub(crate) fn open_help(&mut self) -> io::Result<()> {
+        if tuilibr::frame::ground().is_none() {
+            self.graphics_delete_all()?;
+        }
+        self.help_visible = true;
+        self.needs_render = true;
+        Ok(())
+    }
+
+    /// True while the help box shows and the terminal gave no ground to cover the pictures.
+    pub(crate) fn help_hides_pictures(&self) -> bool {
+        self.help_visible && tuilibr::frame::ground().is_none()
+    }
+
     pub(crate) fn graphics_delete_all_to<W: Write>(&mut self, out: &mut W) -> io::Result<()> {
         self.screen.wipe(out)?;
         self.grid_icons.forget_images();

@@ -313,10 +313,16 @@ This page holds the long form of each gotcha in `AGENTS.md`. Each item names the
   files. The file name contains `tty-graphics-protocol`, as the protocol requires. The frame
   layouts per medium are in `docs/grid-and-kitty.md` ("Temp file medium").
 - **Kitty images are not ratatui widgets.** ratatui draws the frame and the borders. phewr then
-  writes the pictures with Kitty escape sequences at the cell positions of the last draw. A
-  popup must delete the pictures first (`graphics_delete_all`), because Kitty draws them above
-  the text.
-  A key handler deletes the pictures only before an overlay. A zoom or a resize calls
+  writes the pictures with Kitty escape sequences at the cell positions of the last draw. Kitty
+  draws a picture above the text. `App::open_help` opens the help box (2026-12-07). If the
+  terminal answered OSC 11 (`tuilibr::frame::ground`), the box paints that ground, and the grid
+  frame, the fullscreen picture and the player frame go under the cells (`Placements::cover`,
+  `below_backgrounds`). The grid moves its pictures with `a=p` and sends no pixels again. The
+  selected cell paints no ground, so no thumbnail goes behind the accent. Without the answer,
+  `open_help` deletes the pictures (`graphics_delete_all`), and `App::help_hides_pictures` holds
+  every picture write until the box closes.
+  A key handler deletes the pictures only before a pane change or before a help box without a
+  ground. A zoom or a resize calls
   `mark_dirty`, and the grid write deletes the old pictures itself. A delete without a later
   draw leaves black cells.
   Every Kitty write runs in an `Update` of the `Screen` (2026-11-19). The fullscreen picture
@@ -456,7 +462,7 @@ This page holds the long form of each gotcha in `AGENTS.md`. Each item names the
   a video, `folder-simple` for a folder and `arrow-elbow-left-up` for `..`. The icon box is about
   30 % of the cell height and square in pixels (`App::cell_px`). A cell that cannot hold 2 rows gets
   the one-cell symbol (`Icon::symbol`). An icon that the grid edge cuts gets the same symbol. The
-  help popup hides the icons, as it hides the pictures. A HEIC preview counts as a thumbnail. The
+  help popup hides the icons only when it hides the pictures (no OSC 11 answer). A HEIC preview counts as a thumbnail. The
   design is in `docs/grid-and-kitty.md` ("Grid icons").
 - **Cell shape:** `App::request_cell_shape` reads the headers of the first `SHAPE_SAMPLE` (64) files
   on a thread, once per scan (`tuilibr::pictures::shape`). The shape stays until the next directory switch,
