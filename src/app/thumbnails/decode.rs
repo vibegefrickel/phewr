@@ -53,6 +53,52 @@ const fn is_animated(_path: &Path) -> bool {
     false
 }
 
+/// Holds the decode of one path after its key, so a test can change the file during the decode.
+#[cfg(test)]
+pub(super) static DECODE_GATE: DecodeGate = DecodeGate::new();
+
+#[cfg(test)]
+pub(super) struct DecodeGate {
+    /// The held paths, and whether a decode waits on each.
+    held: std::sync::Mutex<Vec<(std::path::PathBuf, bool)>>,
+    signal: std::sync::Condvar,
+}
+
+#[cfg(test)]
+impl DecodeGate {
+    const fn new() -> Self {
+        Self {
+            held: std::sync::Mutex::new(Vec::new()),
+            signal: std::sync::Condvar::new(),
+        }
+    }
+
+    pub(super) fn hold(&self, path: &Path) {
+        self.held.lock().unwrap().push((path.to_path_buf(), false));
+    }
+
+    pub(super) fn is_waiting(&self, path: &Path) -> bool {
+        self.held
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(held, waits)| held == path && *waits)
+    }
+
+    pub(super) fn open(&self, path: &Path) {
+        self.held.lock().unwrap().retain(|(held, _)| held != path);
+        self.signal.notify_all();
+    }
+
+    fn wait(&self, path: &Path) {
+        let mut held = self.held.lock().unwrap();
+        while let Some(entry) = held.iter_mut().find(|(held, _)| held == path) {
+            entry.1 = true;
+            held = self.signal.wait(held).unwrap();
+        }
+    }
+}
+
 #[cfg(all(test, feature = "video"))]
 static HEADER_READS: tuilibr::pictures::jobs::disk_cache::PathCounter =
     tuilibr::pictures::jobs::disk_cache::PathCounter::new();
@@ -95,6 +141,11 @@ pub(super) fn decode_into_cache(
     target: (u32, u32),
     entry: &LazyEntry<'_>,
 ) -> Option<RgbaImage> {
+    // The key holds the file stamp from before the decode: a file that changes during the
+    // decode gives a key that the next look-up misses.
+    entry.get();
+    #[cfg(test)]
+    DECODE_GATE.wait(path);
     let image = decode_thumbnail(cache_dir, path, target).ok()?;
     save_into(entry, &image);
     Some(image)
@@ -122,6 +173,9 @@ pub(super) fn preview_or_cached(
         return (Some(image), true);
     }
     match decode_preview(path, target) {
+        // shortcut: the key comes after the decode, so a file that changes during it can cache
+        // the old embedded JPEG under the new stamp. A key before the decode costs every
+        // preview a key; take it when a copy in progress shows a wrong cached thumbnail.
         Ok((image, true)) => {
             save_into(entry, &image);
             (Some(image), true)

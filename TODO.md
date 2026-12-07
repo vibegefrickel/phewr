@@ -3,21 +3,20 @@
 ## Handoff
 
 - Date: 2026-12-07
-- Commit: 0524252 (tuilibr `609a0b3` plus the uncommitted audit fixes of tuilibr-b0)
-- Done: the thumbnail job reads the file stamp before the decode and passes it to `ThumbnailCache::insert_stamped`. A file that changes after the decode parks no stale picture.
-- Done: new test `file_changed_after_decode_is_not_parked`. The `std::path::absolute` call in `scanner/mod.rs` stays, because mpv and the status row also expect absolute paths.
-- Done: a parked picture that comes back keeps its decode stamp (`take_parked_stamped`).
-- Done: the help box covers the pictures when the terminal answered OSC 11 (`App::open_help`, `Placements::cover`). Without the answer, it deletes them as before. AGENTS.md and `docs/gotchas.md` hold the rule.
+- Commit: dd7c9e2 (tuilibr committed)
+- Done: the thumbnail job reads the file stamp before the decode (`insert_stamped`), and a parked picture keeps it (`take_parked_stamped`). A file that changes after the decode parks no stale picture.
+- Done: the help box covers the pictures when the terminal answered OSC 11 (`App::open_help`, `Placements::cover`, `below_backgrounds`). Without the answer, it deletes them as before.
 - Done: `cargo update` (serde_json 1.0.157 for RUSTSEC-2026-0649, getrandom, memchr, r-efi, signal-hook-registry). The cover test uses `frame::test_ground`.
-- Open (known limit): the fullscreen picture sends its pixels again when the help opens, because it does not go through `Placements` (native size, one-side fill, no byte cap).
+- Done: `decode_into_cache` computes the disk cache key before the decode. A covered embedded JPEG of a preview job still gets its key after the decode (`shortcut:` in `preview_or_cached`).
+- Done: new test `help_box_covers_fullscreen_picture_and_video_frame`.
+- Done: new test `file_changed_during_decode_is_not_parked`. It holds the decode with the test-only `DECODE_GATE` in `decode_into_cache`, and it fails when the key moves after the decode.
+- Open (known limit): the fullscreen picture sends its pixels again when the help opens. It does not go through `Placements` (native size, one-side fill, no byte cap).
+- Open (user): push tuilibr before phewr.
 - Open (user): try the help box by hand in Ghostty over the grid, a fullscreen picture, a playing clip and a running slideshow.
-- Open (agent): `save_into` reads the disk cache key after the decode, so a half-copied file can go into the disk cache under the key of the full file. This problem existed before this session.
-- Open (agent): no test covers a file that changes during the decode. A test needs a gate in `decode_thumbnail`.
-- Open (user): commit tuilibr first, then phewr. phewr does not build against the committed tuilibr.
 - Open (user): the open points of 2026-11-29 stay: no other Mac has `~/Library/Caches/phewr`, the tests by hand, and the rest of the test run.
 - Open (known limit): if the yazi plugin `phewr-select` is missing, `ya emit plugin` still exits with 0, so the list file of the marks stays in `$TMPDIR`.
 - Open (known limit): a RAW shows the size of its embedded JPEG in the status row (`shortcut:` in `status_size`). The info pane shows the real size.
-- Health: `just check` passes (753 tests, lean set 730) on the tuilibr working tree. No workers, no stashes.
+- Health: `just check` passes (755 tests, lean set 732, `cargo deny` clean). No workers, no stashes.
 
 Main goal: **phewr is a speed-focused viewer for all common image and video formats in the terminal, with full mouse support.**
 

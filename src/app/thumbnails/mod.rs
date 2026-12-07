@@ -638,6 +638,53 @@ mod folder_switch_tests {
         assert!(app.thumbnails_pending(), "the changed file decodes again");
     }
 
+    /// The key and the stamp come before the decode. A file that grows during the decode
+    /// parks nothing and leaves no disk cache entry under its new stamp.
+    #[test]
+    fn file_changed_during_decode_is_not_parked() {
+        use super::decode::DECODE_GATE;
+        use tuilibr::pictures::jobs::disk_cache::LazyEntry;
+        use tuilibr::pictures::resize::padding::thumb_target_px;
+
+        let dir = test_dir();
+        let root = fs::canonicalize(dir.path()).unwrap();
+        let other = root.join("other");
+        fs::create_dir(&other).unwrap();
+        let mut app = app_with_files(&root, &["a.png"]);
+        let cache = test_dir();
+        app.disk_cache_dir = cache.path().join("cache");
+        let scan = |app: &mut crate::app::App, dir: &std::path::Path| {
+            app.switch_to_dir(dir);
+            wait_until(|| {
+                app.refresh_from_scanner();
+                !app.is_scanning()
+            });
+        };
+        scan(&mut app, &root);
+        let a = app.filenames.iter().position(|n| n == "a.png").unwrap();
+        let path = root.join("a.png");
+        let rect = app.gallery.thumb_box();
+
+        DECODE_GATE.hold(&path);
+        app.spawn_thumb_decode(a, rect);
+        wait_until(|| DECODE_GATE.is_waiting(&path));
+        // A new length changes the stamp also within one mtime tick.
+        RgbaImage::new(16, 16).save(&path).unwrap();
+        DECODE_GATE.open(&path);
+        decode_sharp(&mut app, a, rect);
+        let target = thumb_target_px(rect, app.cell_px);
+        let entry = LazyEntry::new(&app.disk_cache_dir, &path, target);
+        assert!(entry.load().is_none(), "the cache holds the new stamp");
+
+        scan(&mut app, &other);
+        scan(&mut app, &root);
+        app.spawn_thumb_decode(a, rect);
+        assert!(
+            !app.thumb_cache.contains(&a),
+            "the picture of the copy came back"
+        );
+    }
+
     #[test]
     fn switch_drops_waiting_and_running_jobs() {
         let dir = test_dir();

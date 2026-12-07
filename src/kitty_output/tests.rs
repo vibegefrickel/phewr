@@ -348,6 +348,35 @@ fn video_frame_writes_inside_one_update() {
     );
 }
 
+/// A covering help box puts the fullscreen picture and the player frame under the cells. A help
+/// box without a ground lets no player frame out.
+#[test]
+fn help_box_covers_fullscreen_picture_and_video_frame() {
+    let below = format!(",z={}", tuilibr::pictures::kitty::BELOW_BACKGROUNDS);
+    let mut app = App::new((8, 16), SharedImageList::new());
+    app.image_rect = Rect::new(0, 0, 10, 10);
+    app.loaded = Some(RgbaImage::new(16, 32).into());
+    app.help_visible = true;
+    let _ground = tuilibr::frame::test_ground(Some([30, 30, 46]));
+    let mut out = Vec::new();
+    render_fullscreen_image_to(&mut app, &mut out).unwrap();
+    assert!(text(&out).contains(&below), "{}", text(&out));
+
+    #[cfg(feature = "video")]
+    {
+        let mut player = playing_app();
+        player.help_visible = true;
+        let mut out = Vec::new();
+        assert!(super::render_video_frame_to(&player, &mut out, false).unwrap());
+        for path in tuilibr::pictures::kitty::protocol::temp_file_paths(&out) {
+            std::fs::remove_file(path).unwrap();
+        }
+        assert!(text(&out).contains(&below), "{}", text(&out));
+        tuilibr::frame::set_ground(None);
+        assert!(!super::render_video_frame_to(&player, &mut Vec::new(), false).unwrap());
+    }
+}
+
 #[cfg(feature = "video")]
 #[test]
 fn video_without_frame_writes_nothing() {
