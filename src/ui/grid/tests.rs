@@ -278,7 +278,7 @@ fn folder_cell_shows_icon_and_name() {
     assert_hides(&screen, "a.jpg");
     assert_eq!(
         status_parts(&screen),
-        ["NORMAL", ".. [1/3]", "1 folder, 1 image"],
+        ["NORMAL", ".. [1/2]", "1 folder, 1 image"],
         "{screen}"
     );
 

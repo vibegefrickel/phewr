@@ -31,6 +31,13 @@ the queues and `Priority`, and `tuilibr::pictures::jobs::pool` holds the pool of
 - The other cells wait in a queue. `JobQueue::push` puts a job behind each job with the same or a
   lower rank. `next_sharp_job` starts the cells that show nothing before the HEIC sharp jobs.
 - A failed thumbnail decode sends `None` and frees its slot.
+- A zoom, a resize or a folder switch (`forget_thumbnails`) starts a new generation. The jobs of
+  the old generation that still run keep their slot (`stale_running`) until their result comes,
+  so the limits hold also during a run of zooms (2026-12-07: before, each zoom started 4 more
+  decodes next to the old ones).
+- The waiting jobs start only in the grid. Outside the grid, `poll_thumbnails` drops them, and
+  the next grid render queues the visible cells again. So the grid jobs do not compete with the
+  terminal player or the fullscreen decode.
 - The thumbnail and preview queues are `JobSlots` with an image index per job. A job whose index
   left the list starts nothing.
 - `tuilibr::pictures::decode::spawn_foreground` runs a foreground decode on the thread pool and returns

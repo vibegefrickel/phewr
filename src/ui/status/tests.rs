@@ -201,14 +201,14 @@ fn grid_error_keeps_the_bar() {
     let screen = render(&mut app, None, 100, 30);
     assert_eq!(
         status_parts(&screen),
-        ["NORMAL", "sub [1/2]", "1 folder, 1 image"],
+        ["NORMAL", "sub [1/1]", "1 folder, 1 image"],
         "{screen}"
     );
     app.scan_error = Some("denied".to_owned());
     let screen = render(&mut app, None, 100, 30);
     assert_eq!(
         status_parts(&screen),
-        ["NORMAL", "sub [1/2]", "1 folder, 1 image"],
+        ["NORMAL", "sub [1/1]", "1 folder, 1 image"],
         "{screen}"
     );
     assert_eq!(omnibox_row(&screen).trim(), "Error: denied");

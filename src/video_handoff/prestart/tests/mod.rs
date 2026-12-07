@@ -143,6 +143,12 @@ fn overlays_drop_player() {
 
     app.help_visible = false;
     let due = rest_until_started(&mut app, &decoder, due);
+    app.gallery.search_active = true;
+    tick_prestart(&mut app, &state, due);
+    assert!(!app.video_prestart.running(), "the search line");
+    app.gallery.search_active = false;
+
+    let due = rest_until_started(&mut app, &decoder, due + PRESTART_DELAY);
     app.start_slideshow();
     tick_prestart(&mut app, &state, due);
     assert!(!app.video_prestart.running(), "the slideshow");

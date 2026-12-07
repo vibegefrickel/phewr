@@ -138,6 +138,31 @@ fn mismatch_plays_with_note() {
     );
 }
 
+/// The passes that wait for the probe thread add no note, so the note shows one time.
+#[test]
+fn mismatch_note_shows_once_after_a_cold_probe() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = grid_on_still(dir.path(), "0F1E2D3C-4B5A-4968-8776-A5B4C3D2E1F0");
+    let decoder = fake_decoder(clip_info());
+    decoder.cold.set(true);
+    let mut state = terminal(&decoder);
+    let (_log, mut runner) = fake_runner();
+
+    press(&mut app, KeyCode::Enter);
+    play_videos(&mut app, &mut state, &mut runner);
+    play_videos(&mut app, &mut state, &mut runner);
+    assert!(app.video.is_none(), "the player waits for the probe");
+    assert_eq!(state.status, None);
+
+    decoder.finish_prepare(true);
+    play_videos(&mut app, &mut state, &mut runner);
+    assert!(app.video.is_some());
+    assert_eq!(
+        state.status.as_deref(),
+        Some("IMG_0001.JPG and IMG_0001.MOV carry different Live Photo identifiers")
+    );
+}
+
 #[test]
 fn om_in_player_opens_motion_and_returns_to_player() {
     let dir = tempfile::tempdir().unwrap();

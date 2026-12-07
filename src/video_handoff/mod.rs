@@ -64,7 +64,13 @@ fn start_video_view(app: &mut App, state: &mut LoopState, runner: &mut impl mpv:
     if app.mode != ViewMode::Video || app.video.is_some() || app.watches_video_window() {
         return;
     }
-    let mismatch = identifier_note(app);
+    // The open can forget the motion, so the pair comes first. The files are read after the open.
+    let live_pair = app.plays_motion().then(|| {
+        (
+            app.current_path().to_path_buf(),
+            app.video_path().to_path_buf(),
+        )
+    });
     if app.take_video_window_request() {
         let keep_player =
             app.take_window_keeps_player() && terminal_player_program(app, state).is_ok();
@@ -72,12 +78,17 @@ fn start_video_view(app: &mut App, state: &mut LoopState, runner: &mut impl mpv:
     } else {
         // The note of a failed motion goes to `state`, so the program path is a copy.
         match terminal_player_program(app, state).map(Path::to_path_buf) {
-            Ok(program) => open_terminal_player(app, state, &program),
+            // The next pass opens the player and gives the note one time.
+            Ok(program) => {
+                if open_terminal_player(app, state, &program) {
+                    return;
+                }
+            }
             Err(Blocker::Configured) => open_window(app, state, runner, false, None),
             Err(Blocker::Missing(reason)) => open_window(app, state, runner, false, Some(reason)),
         }
     }
-    if let Some(note) = mismatch {
+    if let Some(note) = live_pair.and_then(|(still, motion)| identifier_note(&still, &motion)) {
         state.status = Some(match state.status.take() {
             Some(other) => format!("{note}; {other}"),
             None => note,
@@ -87,11 +98,7 @@ fn start_video_view(app: &mut App, state: &mut LoopState, runner: &mut impl mpv:
 
 /// The note for a Live Photo pair whose content identifiers differ. The motion plays anyway:
 /// the base name paired it. The read of both files costs less than 1 ms.
-fn identifier_note(app: &App) -> Option<String> {
-    if !app.plays_motion() {
-        return None;
-    }
-    let (still, motion) = (app.current_path(), app.video_path());
+fn identifier_note(still: &Path, motion: &Path) -> Option<String> {
     crate::scanner::identifiers_differ(still, motion).then(|| {
         format!(
             "{} and {} carry different Live Photo identifiers",
@@ -126,8 +133,8 @@ fn terminal_player_program<'a>(app: &App, state: &'a LoopState) -> Result<&'a Pa
 
 /// Open the current video in the terminal player, or take its prestarted player. Outside a
 /// running slideshow, the clip loops. A failed open shows its error in the fullscreen view
-/// ([`App::leave_failed_player`]).
-fn open_terminal_player(app: &mut App, state: &mut LoopState, program: &Path) {
+/// ([`App::leave_failed_player`]). Returns `true` while the open waits for the probe thread.
+fn open_terminal_player(app: &mut App, state: &mut LoopState, program: &Path) -> bool {
     let path = app.video_path().to_path_buf();
     let repeat = !app.slideshow_advancing();
     let limit = frame_limit(app.fullscreen_box, app.cell_px);
@@ -138,7 +145,7 @@ fn open_terminal_player(app: &mut App, state: &mut LoopState, program: &Path) {
         None
     };
     if prestarted.is_none() && !probe_done(app, state, &path) {
-        return;
+        return true;
     }
     // A new run ends the prestarted ffmpeg first: two waiting ffmpeg runs of a 4K HLG clip hold
     // about 900 MB.
@@ -172,6 +179,7 @@ fn open_terminal_player(app: &mut App, state: &mut LoopState, program: &Path) {
             app.leave_failed_player(None);
         }
     }
+    false
 }
 
 /// The UI thread runs no ffprobe and writes no color cube: a thread does both for a file that the

@@ -205,11 +205,12 @@ impl App {
 
     /// Go to the next file, wrap with the loop setting, or stop at the end.
     pub(super) fn slideshow_step(&mut self) {
-        let last = self.images.len().saturating_sub(1);
-        if self.current < last {
-            self.next();
-        } else if self.slideshow_loop && self.has_files() {
-            self.jump_to(self.first_file());
+        if let Some(next) = self.neighbor_file(true) {
+            self.jump_to(next);
+        } else if self.slideshow_loop
+            && let Some(&first) = self.step_files().first()
+        {
+            self.jump_to(first);
         } else {
             self.stop_slideshow();
             return;

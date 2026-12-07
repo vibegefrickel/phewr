@@ -99,6 +99,7 @@ pub(crate) fn prestart_timeout(app: &App, now: Instant) -> Option<Duration> {
 fn rest_target(app: &App) -> Option<&Path> {
     if app.mode != ViewMode::Gallery
         || app.help_visible
+        || app.gallery.search_active
         || app.slideshow_running()
         || app.watches_video_window()
     {

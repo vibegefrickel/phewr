@@ -65,7 +65,19 @@ pub(crate) struct FolderPrefetch {
     parent_armed: bool,
 }
 
+/// The most remembered done folders. Above it the set starts again: a folder that prefetches a
+/// second time finds its thumbnails in the disk cache.
+const MAX_DONE: usize = 1024;
+
 impl FolderPrefetch {
+    /// Remember `key` as done, in a set with a limit for a long session.
+    fn mark_done(&mut self, key: RestKey) {
+        if self.done.len() >= MAX_DONE {
+            self.done.clear();
+        }
+        self.done.insert(key);
+    }
+
     /// A folder switch puts the cursor on `..` again.
     pub(super) const fn disarm_parent(&mut self) {
         self.parent_armed = false;
@@ -117,7 +129,7 @@ impl App {
             .running
             .take_if(|running| running.handle.is_finished())
         {
-            prefetch.done.insert(running.key);
+            prefetch.mark_done(running.key);
         }
         if prefetch
             .running
@@ -212,7 +224,7 @@ impl App {
                 });
             }
             Err(_) => {
-                self.folder_prefetch.done.insert(key);
+                self.folder_prefetch.mark_done(key);
             }
         }
     }

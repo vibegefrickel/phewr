@@ -452,3 +452,19 @@ fn restarts_at_another_size() {
     app.tick_folder_prefetch(other + FOLDER_PREFETCH_DELAY);
     assert_eq!(app.folder_prefetch_running(), Some(a.as_path()));
 }
+
+/// The done set of a long session stays below its limit.
+#[test]
+fn done_set_has_a_limit() {
+    let mut prefetch = super::FolderPrefetch::default();
+    for index in 0..=super::MAX_DONE {
+        prefetch.mark_done(super::RestKey {
+            folder: PathBuf::from(format!("/f/{index}")),
+            current_dir: None,
+            grid_rect: Rect::default(),
+            zoom_rows: 4,
+            cell_px: (8, 16),
+        });
+    }
+    assert_eq!(prefetch.done.len(), 1);
+}

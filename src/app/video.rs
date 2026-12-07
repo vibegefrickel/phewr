@@ -20,6 +20,8 @@ pub(super) struct VideoWindow {
     /// The last frame of the player view that waits for the window. A redraw after a delete
     /// places it again.
     last_frame: Option<crate::player::Frame>,
+    /// `om` in the grid opened the window, so a step in mpv keeps the grid.
+    from_grid: bool,
 }
 
 /// The exit code and the files of a followed mpv window, for the status note.
@@ -53,6 +55,8 @@ impl App {
         // A request of an earlier player view never opens a window for this one.
         self.video_window_request = false;
         self.window_keeps_player = false;
+        self.window_frame = None;
+        self.window_from_grid = false;
     }
 
     /// True while the player plays the motion of a Live Photo.
@@ -76,13 +80,27 @@ impl App {
         self.video = None;
         self.video_window_request = true;
         self.window_keeps_player = false;
+        self.window_frame = None;
+        self.window_from_grid = false;
     }
 
     /// Ask for the mpv window from the player view, which waits for the window.
     #[cfg(feature = "video")]
     pub(crate) fn request_video_window_from_player(&mut self) {
+        let frame = self
+            .video
+            .as_mut()
+            .and_then(|player| player.current_frame.take());
         self.request_video_window();
         self.window_keeps_player = true;
+        self.window_frame = frame;
+    }
+
+    /// Ask for the mpv window from the grid, which stays the grid behind the window.
+    #[cfg(feature = "video")]
+    pub(crate) fn request_video_window_from_grid(&mut self) {
+        self.request_video_window();
+        self.window_from_grid = true;
     }
 
     #[cfg(feature = "video")]
@@ -103,6 +121,9 @@ impl App {
         self.motion = None;
         self.video_window_request = false;
         self.window_keeps_player = false;
+        self.window_frame = None;
+        self.window_from_grid = false;
+        self.error = None;
         self.mode = ViewMode::Gallery;
         self.needs_render = true;
     }
@@ -123,12 +144,9 @@ impl App {
     /// shows the still of a Live Photo. Each other file shows the grid.
     #[cfg(feature = "video")]
     pub(crate) fn leave_for_window(&mut self, keep_player: bool) {
+        let frame = self.window_frame.take();
         if keep_player {
             // The decoder stops: the window is the only playback. Its last frame stays.
-            let frame = self
-                .video
-                .as_mut()
-                .and_then(|player| player.current_frame.take());
             if let Some(window) = self.video_window.as_mut() {
                 window.last_frame = frame;
             }
@@ -196,6 +214,7 @@ impl App {
             exit,
             holds_slideshow,
             last_frame: None,
+            from_grid: std::mem::take(&mut self.window_from_grid),
         });
     }
 
@@ -207,6 +226,14 @@ impl App {
             .as_ref()
             .and_then(|player| player.current_frame.as_ref())
             .or_else(|| self.video_window.as_ref()?.last_frame.as_ref())
+    }
+
+    /// The grid takes over a followed mpv window: a step in mpv then keeps the grid.
+    #[cfg(feature = "video")]
+    pub(crate) const fn hand_window_to_grid(&mut self) {
+        if let Some(window) = self.video_window.as_mut() {
+            window.from_grid = true;
+        }
     }
 
     #[cfg(feature = "video")]
@@ -243,12 +270,23 @@ impl App {
                 self.slideshow_step();
             }
         } else {
+            let from_grid = window.from_grid;
             self.hold_slideshow_after_window();
             if let Some(step) = crate::mpv::step(code)
                 && self.step_from_video(step)
-                && self.mode == ViewMode::Video
             {
-                self.request_video_window_from_player();
+                let plays = self.mode == ViewMode::Video;
+                if from_grid {
+                    // The grid stays the grid: the cursor follows, and a neighbor that plays opens
+                    // in a new window, like `om` in the grid.
+                    if plays {
+                        self.request_video_window_from_grid();
+                    } else {
+                        self.enter_gallery();
+                    }
+                } else if plays {
+                    self.request_video_window_from_player();
+                }
             }
         }
         Some(WindowExit {
@@ -275,16 +313,7 @@ impl App {
     /// Step to the neighbor after `l` or `h` in mpv. `false` at the end of the list.
     #[cfg(feature = "video")]
     pub(crate) fn step_from_video(&mut self, step: crate::mpv::Step) -> bool {
-        let target = match step {
-            crate::mpv::Step::Next => {
-                Some(self.current + 1).filter(|&next| next < self.images.len())
-            }
-            crate::mpv::Step::Previous => self
-                .current
-                .checked_sub(1)
-                .filter(|&previous| previous >= self.first_file()),
-        };
-        let Some(target) = target else {
+        let Some(target) = self.neighbor_file(step == crate::mpv::Step::Next) else {
             return false;
         };
         self.jump_to(target);
@@ -402,9 +431,8 @@ impl App {
     #[cfg(feature = "video")]
     pub(crate) fn selected_is_video(&self) -> bool {
         self.gallery
-            .filtered_indices
-            .get(self.gallery.cursor)
-            .is_some_and(|&index| self.opens_in_player(index))
+            .selected_index()
+            .is_some_and(|index| self.opens_in_player(index))
     }
 
     /// Without the `video` feature, the scan lists no videos.
@@ -429,6 +457,16 @@ mod tests {
         assert!(!app.opens_in_player(0));
         assert!(!crate::test_support::keys(&mut app, "om"));
         assert!(!app.take_video_window_request());
+    }
+
+    /// The grid does not show the error of a failed player open.
+    #[test]
+    fn exit_video_drops_the_error() {
+        let mut app = app_with(&["clip.mp4", "b.png"]);
+        app.enter_fullscreen_selected();
+        app.leave_failed_player(Some("no video stream".to_owned()));
+        app.exit_video();
+        assert_eq!(app.error, None);
     }
 
     /// `o m q` in one input batch: the request of the left player never opens mpv for the next

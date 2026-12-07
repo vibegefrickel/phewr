@@ -14,8 +14,9 @@ use std::time::{Duration, Instant};
 use tuilibr::pictures::kitty::loops::player::{LoopLimits, LoopPlayer, LoopResult};
 use tuilibr::pictures::motion::clock::LoopClock;
 
-/// The thumbnails count up from 1 and the video frame is `u32::MAX - 1`.
-const LOOP_ID_BASE: u32 = 1 << 31;
+/// The thumbnails count up from 1 and the video frame is `u32::MAX - 1`. The icon ids sit right
+/// below.
+pub(crate) const LOOP_ID_BASE: u32 = 1 << 31;
 
 pub(crate) struct GridLoops {
     /// `[gallery] animate`.

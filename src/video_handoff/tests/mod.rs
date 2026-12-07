@@ -466,6 +466,56 @@ fn gallery_window_step_keeps_player() {
     assert_eq!(decoder.starts().len(), 1, "no second ffmpeg");
 }
 
+/// `l` and `h` in a window that `om` in the grid opened: the grid stays, and the cursor follows.
+#[test]
+fn grid_window_step_stays_in_the_grid() {
+    let decoder = fake_decoder(clip_info());
+    let mut state = state_with(VideoPlayer::Terminal, std::rc::Rc::clone(&decoder));
+    let (log, mut runner) = fake_runner();
+    let mut app = gallery_app_on_video(&["a.jpg", "clip.mp4", "next.mov"], 1);
+    app.exit_video();
+    app.gallery.cursor = 1;
+    crate::test_support::keys(&mut app, "om");
+    play_videos(&mut app, &mut state, &mut runner);
+    assert_eq!(app.mode, ViewMode::Gallery);
+
+    let mut step = |code| {
+        runner.window.take().unwrap().send(Some(code)).unwrap();
+        super::poll_mpv_window(&mut app, &mut state);
+        play_videos(&mut app, &mut state, &mut runner);
+        (app.mode, app.current, app.gallery.cursor)
+    };
+    assert_eq!(step(mpv::NEXT_FILE), (ViewMode::Gallery, 2, 2));
+    assert!(last_start(&log).ends_with(" -- /videos/next.mov"));
+    assert_eq!(step(mpv::PREVIOUS_FILE), (ViewMode::Gallery, 1, 1));
+    assert_eq!(starts(&log).len(), 3);
+    assert_eq!(step(mpv::PREVIOUS_FILE), (ViewMode::Gallery, 0, 0));
+    assert_eq!(starts(&log).len(), 3, "a.jpg is a photo");
+    assert_eq!(decoder.starts().len(), 0, "no terminal player");
+}
+
+/// `q` in the player view while its mpv window plays: a later step in mpv keeps the grid.
+#[test]
+fn quit_player_hands_window_to_grid() {
+    let names = ["a.jpg", "clip.mp4", "next.mov"];
+    let mut state = state_with(VideoPlayer::Terminal, fake_decoder(clip_info()));
+    let (log, mut runner) = fake_runner();
+    let mut app = fullscreen_player_in_window(&names, &mut state, &mut runner);
+    press(&mut app, KeyCode::Char('q'));
+    assert_eq!(app.mode, ViewMode::Gallery);
+
+    runner
+        .window
+        .take()
+        .unwrap()
+        .send(Some(mpv::NEXT_FILE))
+        .unwrap();
+    super::poll_mpv_window(&mut app, &mut state);
+    play_videos(&mut app, &mut state, &mut runner);
+    assert_eq!((app.mode, app.current), (ViewMode::Gallery, 2));
+    assert!(last_start(&log).ends_with(" -- /videos/next.mov"));
+}
+
 #[test]
 fn window_step_opens_neighbor_window() {
     let names = ["a.jpg", "clip.mp4", "next.mov"];
@@ -511,6 +561,24 @@ fn missing_mpv_keeps_player() {
     assert_eq!(app.mode, ViewMode::Video);
     play_videos(&mut app, &mut state, &mut runner);
     assert!(app.video.is_some(), "the terminal player plays on");
+}
+
+/// The slideshow moves on in the pass that sees the end of the clip, not one idle wait later.
+#[test]
+fn slideshow_steps_in_the_pass_of_the_clip_end() {
+    let decoder = fake_decoder(clip_info());
+    let mut app = fullscreen_app_on_video(&["a.jpg", "clip.mp4", "b.png"], true);
+    let mut state = state_with(VideoPlayer::Terminal, std::rc::Rc::clone(&decoder));
+    let (_log, mut runner) = fake_runner();
+    play_videos(&mut app, &mut state, &mut runner);
+    let mut pending = Vec::new();
+    decoder.feed(vec![0; 640 * 480 * 4]);
+    crate::run_loop::poll_background(&mut app, &mut pending);
+    assert_eq!(app.current, 1);
+
+    decoder.end();
+    crate::run_loop::poll_background(&mut app, &mut pending);
+    assert_eq!(app.current, 2, "the step comes in the same pass");
 }
 
 #[test]

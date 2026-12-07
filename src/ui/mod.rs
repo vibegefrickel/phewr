@@ -242,8 +242,7 @@ fn draw_video(frame: &mut Frame<'_>, app: &mut App, panes: Panes, status: Option
 
 fn draw_gallery(frame: &mut Frame<'_>, app: &mut App, panes: Panes) {
     app.gallery.update_grid(panes.main);
-    let filtered_count = app.gallery.filtered_indices.len();
-    let parts = gallery_bar(app, filtered_count);
+    let parts = gallery_bar(app);
     draw_status_row(frame, app, panes.status, parts);
     let mut wanted = std::mem::take(&mut app.grid_icons.wanted);
     draw_thumbnail_cells(frame, app, panes.main, &mut wanted);

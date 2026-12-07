@@ -533,9 +533,19 @@ fn resize_keeps_note_and_redraws() {
     let mut state = LoopState::new(&Config::default());
     state.status = Some("note".into());
     app.needs_render = false;
-    assert!(!handle_input(&mut app, &mut state, &Event::Resize(80, 24)).unwrap());
+    app.graphics_storage_dirty = false;
+    for _ in 0..3 {
+        assert!(!handle_input(&mut app, &mut state, &Event::Resize(80, 24)).unwrap());
+    }
+    assert!(
+        !app.needs_render,
+        "the pass answers the resize events after the input"
+    );
+    super::apply_resize(&mut app, &mut state);
     assert_eq!(state.status.as_deref(), Some("note"));
     assert!(app.needs_render);
+    assert!(app.graphics_storage_dirty);
+    assert!(!state.resized);
 }
 
 #[test]

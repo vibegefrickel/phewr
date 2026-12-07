@@ -3,6 +3,7 @@ use super::{
     GridIcons, ICON_ID_BASE, IconCell, MAX_RENDERED, first_id, image_ids, sync_grid_icons,
 };
 use crate::app::App;
+use crate::app::grid_loops::LOOP_ID_BASE;
 use crate::icons::Icon;
 use crate::kitty_output::grid::emit_new_thumbnails_to;
 use crate::kitty_output::tests::{grid_app, sharp_thumbnail};
@@ -214,12 +215,31 @@ fn without_color_icons_stay_text() {
     assert!(!out.contains("\x1b_G"), "{out:?}");
 }
 
+/// A new `Icon` variant must go into this match and into `Icon::ALL`, as the last variant.
+#[test]
+fn icon_all_names_every_variant_in_order() {
+    let order = |icon| match icon {
+        Icon::Loading => 0,
+        Icon::Video => 1,
+        Icon::Folder => 2,
+        Icon::Parent => 3,
+    };
+    let orders: Vec<usize> = Icon::ALL.into_iter().map(order).collect();
+    assert_eq!(orders, [0, 1, 2, 3]);
+}
+
 #[test]
 fn icon_ids_sit_below_the_loops() {
     let ids: Vec<u32> = Icon::ALL.into_iter().flat_map(image_ids).collect();
     assert_eq!(ids.len(), 16);
-    assert!(ids.iter().all(|id| (ICON_ID_BASE..1 << 31).contains(id)));
-    assert!(ids.windows(2).all(|pair| pair[0] < pair[1]), "no id twice");
+    assert!(
+        ids.iter()
+            .all(|id| (ICON_ID_BASE..LOOP_ID_BASE).contains(id))
+    );
+    let mut unique = ids.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), ids.len(), "no id twice");
 }
 
 #[test]

@@ -79,6 +79,15 @@ impl App {
             .and_then(|index| self.images.get(index))
             .cloned();
         let current_path = self.images.get(self.current).cloned();
+        // The matches of a search, so they keep their files until the filter answers.
+        let matched: Vec<PathBuf> = if self.gallery.search_query.is_empty() {
+            Vec::new()
+        } else {
+            let images = &self.images;
+            (self.gallery.filtered_indices.iter())
+                .filter_map(|&index| images.get(index).cloned())
+                .collect()
+        };
         let first_file = self.first_file();
         let mut media: Vec<(PathBuf, String)> = self
             .images
@@ -102,7 +111,18 @@ impl App {
                 .unwrap_or(0);
             self.gallery.ensure_cursor_visible();
         } else {
+            let new_index: std::collections::HashMap<&PathBuf, usize> = self
+                .images
+                .iter()
+                .enumerate()
+                .map(|(i, path)| (path, i))
+                .collect();
+            self.gallery.filtered_indices = matched
+                .iter()
+                .filter_map(|path| new_index.get(path).copied())
+                .collect();
             self.update_filter();
+            self.filter_keeps_cursor = true;
         }
 
         // The failed indices belong to the old order.
@@ -308,11 +328,53 @@ mod tests {
         list.mark_complete();
         app.refresh_from_scanner();
         assert_eq!(app.filenames, ["berry.png", "zebra.png"]);
+        assert_eq!(
+            app.gallery.filtered_indices,
+            vec![0],
+            "the match keeps its file before the filter answers"
+        );
         wait_until(|| {
             app.poll_filter();
             app.filter_rx.is_none()
         });
         assert_eq!(app.gallery.filtered_indices, vec![0]);
+    }
+
+    /// The sort at the end of a scan keeps the cursor of a search on its file.
+    #[test]
+    fn scan_sort_keeps_the_cursor_of_a_search() {
+        let list = SharedImageList::new();
+        let mut app = App::new((8, 16), list.clone());
+        app.gallery.search_query = TextField::from("jpg");
+        list.push_batch(vec![
+            PathBuf::from("/x/c.jpg"),
+            PathBuf::from("/x/b.jpg"),
+            PathBuf::from("/x/a.jpg"),
+        ]);
+        app.refresh_from_scanner();
+        wait_until(|| {
+            app.poll_filter();
+            app.filter_rx.is_none()
+        });
+        let on_b = |app: &App| {
+            app.gallery
+                .selected_index()
+                .map(|index| app.filenames[index].clone())
+        };
+        let position = (app.gallery.filtered_indices.iter())
+            .position(|&i| app.filenames[i] == "b.jpg")
+            .unwrap();
+        app.gallery.move_cursor_to(position);
+
+        list.mark_complete();
+        app.refresh_from_scanner();
+        assert_eq!(app.filenames, ["a.jpg", "b.jpg", "c.jpg"]);
+        assert_eq!(on_b(&app).as_deref(), Some("b.jpg"));
+        wait_until(|| {
+            app.poll_filter();
+            app.filter_rx.is_none()
+        });
+        assert_eq!(on_b(&app).as_deref(), Some("b.jpg"));
     }
 
     /// A scan batch filters the query again, and the cursor stays on its match.

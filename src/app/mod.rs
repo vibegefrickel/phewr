@@ -22,7 +22,6 @@ pub(crate) use slideshow::Slideshow;
 
 use crate::config::{self, Config};
 use crate::gallery::GalleryState;
-pub(crate) use crate::image_list::EntryKind;
 use crate::image_list::SharedImageList;
 use crate::info::ImageInfo;
 use crate::kitty_output::GridIcons;
@@ -142,6 +141,12 @@ pub(crate) struct App {
     /// The player view asked for the window: it waits with its last frame and plays again after.
     #[cfg(feature = "video")]
     window_keeps_player: bool,
+    /// The last frame of the player that asked for the window, until the window takes it.
+    #[cfg(feature = "video")]
+    window_frame: Option<crate::player::Frame>,
+    /// `om` in the grid asked for the window: its steps keep the grid.
+    #[cfg(feature = "video")]
+    window_from_grid: bool,
     #[cfg(feature = "video")]
     video_window: Option<VideoWindow>,
     /// The first frame of a new video removes the other pictures first.
@@ -290,6 +295,10 @@ impl App {
             video_window_request: false,
             #[cfg(feature = "video")]
             window_keeps_player: false,
+            #[cfg(feature = "video")]
+            window_frame: None,
+            #[cfg(feature = "video")]
+            window_from_grid: false,
             #[cfg(feature = "video")]
             video_window: None,
             #[cfg(feature = "video")]

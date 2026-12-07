@@ -3,6 +3,7 @@
 //! records the icons that the cells need, and `sync_grid_icons` writes a grid pass when they
 //! changed.
 
+use crate::app::grid_loops::LOOP_ID_BASE;
 use crate::app::{App, ViewMode};
 use crate::icons::{self, Icon};
 use image::RgbaImage;
@@ -15,9 +16,10 @@ use tuilibr::pictures::kitty::Pixels;
 /// The image ids of each icon. The first grid rows get the spare rows, so one grid can need two
 /// sizes of an icon, and a zoom brings two more.
 const SLOTS: u32 = 4;
-/// The image ids of the icons, below the loop ids. The thumbnails count up from 1 and never
-/// reach them.
-const ICON_ID_BASE: u32 = (1 << 31) - 4 * SLOTS;
+/// The lowest image id of the icons: the last icon counts down the furthest. The thumbnails
+/// count up from 1 and never reach it.
+#[cfg(test)]
+const ICON_ID_BASE: u32 = first_id(Icon::Parent);
 /// The rendered pictures in memory. A zoom or a resize renders a new size, and this many cover
 /// every grid size of a window.
 const MAX_RENDERED: usize = 64;
@@ -132,7 +134,8 @@ impl GridIcons {
 }
 
 const fn first_id(icon: Icon) -> u32 {
-    ICON_ID_BASE + icon as u32 * SLOTS
+    // Each icon counts down from the loop ids, so a new icon can never reach them.
+    LOOP_ID_BASE - (icon as u32 + 1) * SLOTS
 }
 
 const fn image_ids(icon: Icon) -> std::ops::Range<u32> {

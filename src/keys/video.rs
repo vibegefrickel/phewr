@@ -36,6 +36,7 @@ pub(super) fn leave_player(app: &mut App) -> io::Result<()> {
     app.graphics_delete_all()?;
     app.stop_slideshow();
     app.exit_video();
+    app.hand_window_to_grid();
     app.focus_gallery_on_current();
     Ok(())
 }

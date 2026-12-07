@@ -280,8 +280,9 @@ See `tuilibr/docs/pictures.md`.
 - `App::poll_video_window` returns `WindowExit { code, path, played }`. `path` is the list entry
   of the window, for the note at the end of the list. `played` is the file that mpv played, for
   the note of a failed playback: the motion of a Live Photo, else the entry itself.
-- The reader thread tries to connect for 2 s, because mpv creates the socket after its start. A
-  clip that ends before the connect, or a quit in the first 20 ms, gives no reason and continues.
+- The reader thread tries to connect every 20 ms until mpv exits, because mpv creates the socket
+  after its start, and a cold start can take seconds (2026-12-07: before, the tries stopped after
+  2 s). A clip that ends before the connect gives no reason and continues.
 - mpv 0.41 sends `{"event":"end-file","reason":"eof"}` at the natural end and
   `{"event":"end-file","reason":"quit"}` on the `quit` command. Both exit with code 0. A SIGTERM
   sends no `end-file` line and exits with -15.

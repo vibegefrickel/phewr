@@ -29,10 +29,6 @@ pub(crate) fn handle_event_at(app: &mut App, event: &Event, now: Instant) -> io:
             app.key_prefix = None;
             handle_mouse(app, *mouse, now)
         }
-        Event::Resize(_, _) => {
-            app.mark_dirty();
-            Ok(false)
-        }
         _ => Ok(false),
     }
 }
@@ -175,7 +171,7 @@ fn open_in_mpv(app: &mut App) -> io::Result<()> {
         ViewMode::Gallery if app.selected_is_video() => {
             app.graphics_delete_all()?;
             app.enter_fullscreen_selected();
-            app.request_video_window();
+            app.request_video_window_from_grid();
         }
         ViewMode::Fullscreen if app.opens_in_player(app.current) => {
             app.enter_video(app.current);
@@ -208,17 +204,6 @@ mod tests {
     use crate::test_support::{char_key, fullscreen_app, gallery_app, press};
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
     use std::fs;
-
-    #[test]
-    fn resize_marks_pictures_dirty() {
-        let mut app = gallery_app(3);
-        app.graphics_storage_dirty = false;
-
-        assert!(!handle_event(&mut app, &Event::Resize(80, 24)).unwrap());
-
-        assert!(app.graphics_storage_dirty);
-        assert!(app.needs_render);
-    }
 
     /// A mouse event ends a waiting prefix, so the bar drops its hint and the next key acts alone.
     #[test]

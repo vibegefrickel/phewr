@@ -77,6 +77,7 @@ pub(crate) fn state_with_decoder(
         status: None,
         answers: tuilibr::terminal::answers::LateAnswerFilter::default(),
         cell_size_from_terminal: false,
+        resized: false,
         mouse: true,
         video: VideoState {
             player,

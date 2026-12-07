@@ -383,6 +383,8 @@ fn help_box_covers_fullscreen_picture_and_video_frame() {
 #[test]
 fn player_waiting_for_window_draws_its_last_frame() {
     let mut app = playing_app();
+    // The order of `om` in the player view: the request drops the player before the window opens.
+    app.request_video_window_from_player();
     let (_exit, receiver) = std::sync::mpsc::channel();
     app.watch_video_window(receiver, false);
     app.leave_for_window(true);

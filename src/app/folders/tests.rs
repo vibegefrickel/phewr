@@ -1,6 +1,6 @@
 //! The folder entries, Enter into a folder and the step to the parent.
 
-use crate::app::{EntryKind, ViewMode};
+use crate::app::ViewMode;
 use crate::test_support::{app_with, folder_app, wait_until};
 use image::RgbaImage;
 use ratatui::layout::Rect;
@@ -11,12 +11,10 @@ use tuilibr::text_field::TextField;
 #[test]
 fn folders_form_prefix_with_own_kind() {
     let app = folder_app(&["..", "sub"], &["a.jpg", "b.jpg"]);
-    assert_eq!(app.kind_at(0), Some(EntryKind::Folder));
-    assert_eq!(app.kind_at(1), Some(EntryKind::Folder));
-    assert_eq!(app.kind_at(2), Some(EntryKind::File));
-    assert_eq!(app.kind_at(4), None);
+    assert!(app.is_folder(0));
     assert!(app.is_folder(1));
     assert!(!app.is_folder(2));
+    assert!(!app.is_folder(4));
     assert_eq!(app.file_count(), 2);
     assert_eq!(app.first_file(), 2);
     assert!(app.selected_is_folder());
@@ -275,4 +273,33 @@ fn root_has_no_parent() {
     app.go_to_parent();
     assert_eq!(app.filenames, ["/a.jpg"], "nothing changed");
     assert!(!app.is_scanning(), "no new scan started");
+}
+
+/// A search steps through its matches in grid order, and the position counts the matches.
+#[test]
+fn steps_walk_the_matches_of_a_search() {
+    let mut app = folder_app(
+        &["..", "sub"],
+        &["a.jpg", "beach1.jpg", "car.jpg", "beach2.jpg"],
+    );
+    app.gallery.search_query = TextField::from("beach");
+    app.gallery.filtered_indices = vec![5, 1, 3];
+    assert_eq!(app.step_files(), [5, 3]);
+    assert_eq!(app.kind_position(3), Some((2, 2)));
+    assert_eq!(
+        app.kind_position(1),
+        Some((1, 1)),
+        "sub among the folder cells"
+    );
+
+    app.enter_fullscreen_at(5);
+    app.next();
+    assert_eq!(app.current, 3, "car.jpg does not match");
+    app.next();
+    assert_eq!(app.current, 3, "the last match");
+    app.first();
+    assert_eq!(app.current, 5);
+
+    app.gallery.search_query.clear();
+    assert_eq!(app.kind_position(3), Some((2, 4)));
 }

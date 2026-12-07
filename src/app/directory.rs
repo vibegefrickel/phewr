@@ -67,8 +67,7 @@ impl App {
     pub(super) fn folder_zoom_rows(&self, dir: &Path) -> usize {
         let rows = self
             .state_writer
-            .folder_zoom(&self.state_file, dir)
-            .or_else(|| self.state_writer.global_zoom(&self.state_file))
+            .zoom_for(&self.state_file, dir)
             .unwrap_or_else(|| {
                 u16::try_from(self.gallery.default_zoom_rows).unwrap_or(config::MAX_VISIBLE_ROWS)
             });

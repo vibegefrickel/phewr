@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// The option that names the IPC socket of mpv.
 const SOCKET_OPTION: &str = "--input-ipc-server=";
@@ -19,9 +19,8 @@ const SOCKET_OPTION: &str = "--input-ipc-server=";
 /// A Unix socket path holds 104 bytes on macOS, with the terminating zero.
 const MAX_SOCKET_PATH: usize = 100;
 
-/// mpv creates the socket after its start. The reader stops its tries after this time.
-const CONNECT_WINDOW: Duration = Duration::from_secs(2);
-/// The pause between two connect tries.
+/// The pause between two connect tries. mpv creates the socket after its start, and a cold start
+/// can take seconds, so the tries go on until mpv exits.
 const CONNECT_RETRY: Duration = Duration::from_millis(20);
 
 /// The mpv exit code after a user quit in [`Playback::Once`]: `q`, `Q`, `Ctrl+C` and the close
@@ -222,7 +221,7 @@ impl Runner for SystemRunner {
         let done = Arc::new(AtomicBool::new(false));
         let reader = socket.clone().map(|socket| {
             let done = Arc::clone(&done);
-            thread::spawn(move || last_end_reason(&socket, &done, CONNECT_WINDOW))
+            thread::spawn(move || last_end_reason(&socket, &done))
         });
         // The wait thread reaps the exited window process.
         let (exit_tx, exit_rx) = mpsc::channel();
@@ -260,15 +259,14 @@ fn prepare_socket(socket: &Path) -> io::Result<()> {
 
 /// Connect to the socket of mpv and return the reason of the last `end-file` event.
 ///
-/// `None` if the socket never opens or `done` is set first. A read error ends the read and keeps
-/// the reason seen so far.
-fn last_end_reason(socket: &Path, done: &AtomicBool, window: Duration) -> Option<String> {
-    let start = Instant::now();
+/// `None` if mpv exits (`done`) before the socket opens. A read error ends the read and keeps the
+/// reason seen so far.
+fn last_end_reason(socket: &Path, done: &AtomicBool) -> Option<String> {
     let stream = loop {
         if let Ok(stream) = UnixStream::connect(socket) {
             break stream;
         }
-        if done.load(Ordering::Acquire) || start.elapsed() >= window {
+        if done.load(Ordering::Acquire) {
             return None;
         }
         thread::sleep(CONNECT_RETRY);
@@ -439,7 +437,7 @@ mod tests {
             io::Write::write_all(&mut stream, lines.as_bytes()).unwrap();
         });
         let done = AtomicBool::new(false);
-        let reason = last_end_reason(&socket, &done, Duration::from_secs(5));
+        let reason = last_end_reason(&socket, &done);
         server.join().unwrap();
         reason
     }
@@ -466,18 +464,15 @@ mod tests {
     #[test]
     fn missing_socket_gives_none() {
         let dir = tempfile::tempdir().unwrap();
-        let done = AtomicBool::new(false);
-        let reason = last_end_reason(
-            &dir.path().join("none.sock"),
-            &done,
-            Duration::from_millis(60),
-        );
-        assert_eq!(reason, None);
-        done.store(true, Ordering::Release);
-        assert_eq!(
-            last_end_reason(&dir.path().join("none.sock"), &done, Duration::from_secs(5)),
-            None
-        );
+        let done = Arc::new(AtomicBool::new(false));
+        let exit = Arc::clone(&done);
+        // mpv exits after 60 ms without a socket.
+        let mpv = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(60));
+            exit.store(true, Ordering::Release);
+        });
+        assert_eq!(last_end_reason(&dir.path().join("none.sock"), &done), None);
+        mpv.join().unwrap();
     }
 
     #[test]

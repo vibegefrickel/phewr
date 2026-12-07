@@ -96,6 +96,9 @@ pub(super) struct ThumbnailJobs {
     generation: u32,
     /// `generation` for the jobs: a queued job of an older generation starts no decode.
     live_generation: Arc<AtomicU32>,
+    /// The jobs of older generations that still run, per phase. They hold their slot until their
+    /// result comes, so a zoom or a resize never runs more than the limit.
+    stale_running: [usize; 3],
 }
 
 impl ThumbnailJobs {
@@ -112,12 +115,21 @@ impl ThumbnailJobs {
             flag_stamps: HashMap::new(),
             generation: 0,
             live_generation: Arc::new(AtomicU32::new(0)),
+            stale_running: [0; 3],
         }
     }
 }
 
 impl App {
     pub(super) fn forget_thumbnails(&mut self) {
+        for phase in [
+            ThumbPhase::CacheRead,
+            ThumbPhase::Preview,
+            ThumbPhase::Sharp,
+        ] {
+            let running = self.slots_of(phase).running.len();
+            self.thumb_jobs.stale_running[phase_slot(phase)] += running;
+        }
         self.thumb_cache.clear();
         self.thumb_jobs.sharp.clear();
         self.thumb_jobs.previews.clear();
@@ -155,8 +167,10 @@ impl App {
     pub(crate) fn poll_thumbnails(&mut self) -> Vec<usize> {
         let mut new_indices = Vec::new();
         while let Ok(result) = self.thumb_jobs.rx.try_recv() {
-            // The forget cleared the slots of an old generation: the slot now belongs to a new job.
+            // The forget cleared the slots of an old generation: the key now belongs to a new job.
             if result.generation != self.thumb_jobs.generation {
+                let stale = &mut self.thumb_jobs.stale_running[phase_slot(result.phase)];
+                *stale = stale.saturating_sub(1);
                 continue;
             }
             self.slots_of(result.phase).running.remove(&result.index);
@@ -183,27 +197,33 @@ impl App {
                 new_indices.push(result.index);
             }
         }
-        self.start_waiting_jobs();
+        // Outside the grid, the decodes would compete with the player and the fullscreen decode.
+        // The next grid render queues the visible cells again.
+        if self.mode == super::ViewMode::Gallery {
+            self.start_waiting_jobs();
+        } else {
+            self.clear_thumb_queue();
+        }
         new_indices
     }
 
     /// A preview does not wait for the cache read of its cell. It reads the cache itself.
     fn start_waiting_jobs(&mut self) {
-        while self.thumb_jobs.cache_reads.has_free_slot()
+        while self.has_free_slot(ThumbPhase::CacheRead)
             && let Some(job) = self.thumb_jobs.cache_reads.waiting.pop_front()
         {
             self.start_thumb_job(ThumbPhase::CacheRead, job);
         }
-        while self.thumb_jobs.previews.has_free_slot()
+        while self.has_free_slot(ThumbPhase::Preview)
             && let Some(job) = self.thumb_jobs.previews.waiting.pop_front()
         {
             self.start_thumb_job(ThumbPhase::Preview, job);
         }
-        if !self.thumb_jobs.sharp.has_free_slot() {
+        if !self.has_free_slot(ThumbPhase::Sharp) {
             return;
         }
         let reading = self.thumb_jobs.cache_reads.keys();
-        while self.thumb_jobs.sharp.has_free_slot()
+        while self.has_free_slot(ThumbPhase::Sharp)
             && let Some(position) = self.next_sharp_job(&reading)
             && let Some(job) = self.thumb_jobs.sharp.waiting.remove(position)
         {
@@ -219,6 +239,21 @@ impl App {
             .iter()
             .position(|job| ready(job) && !self.thumb_cache.contains(&job.key))
             .or_else(|| waiting.iter().position(ready))
+    }
+
+    /// The running jobs of an older generation still take their slot.
+    fn has_free_slot(&self, phase: ThumbPhase) -> bool {
+        let slots = match phase {
+            ThumbPhase::CacheRead => &self.thumb_jobs.cache_reads,
+            ThumbPhase::Preview => &self.thumb_jobs.previews,
+            ThumbPhase::Sharp => &self.thumb_jobs.sharp,
+        };
+        let limit = match phase {
+            ThumbPhase::CacheRead => MAX_CACHE_READS,
+            ThumbPhase::Preview => MAX_PREVIEW_JOBS,
+            ThumbPhase::Sharp => MAX_THUMB_JOBS,
+        };
+        slots.running.len() + self.thumb_jobs.stale_running[phase_slot(phase)] < limit
     }
 
     const fn slots_of(&mut self, phase: ThumbPhase) -> &mut JobSlots {
@@ -359,7 +394,7 @@ impl App {
             return;
         }
         if self.wants_preview(index) {
-            if self.thumb_jobs.previews.has_free_slot() {
+            if self.has_free_slot(ThumbPhase::Preview) {
                 self.start_thumb_job(ThumbPhase::Preview, job);
             } else {
                 self.thumb_jobs.previews.waiting.push(job);
@@ -369,7 +404,7 @@ impl App {
         if self.thumb_jobs.failed.contains(&index) {
             return;
         }
-        if self.waiting_job_holds(&job) || !self.thumb_jobs.sharp.has_free_slot() {
+        if self.waiting_job_holds(&job) || !self.has_free_slot(ThumbPhase::Sharp) {
             self.thumb_jobs.sharp.waiting.push(job);
             self.read_cache_ahead(job);
             return;
@@ -387,7 +422,7 @@ impl App {
         {
             return;
         }
-        if self.thumb_jobs.cache_reads.has_free_slot() {
+        if self.has_free_slot(ThumbPhase::CacheRead) {
             self.start_thumb_job(ThumbPhase::CacheRead, job);
         } else {
             self.thumb_jobs.cache_reads.waiting.push(job);
@@ -439,6 +474,10 @@ impl App {
                     }
                     ThumbPhase::Sharp => (sharp_thumbnail(&cache_dir, &path, target, &entry), true),
                 };
+                // A sharp preview after a missed read computed its key in the save. With the
+                // stamp, the park of a folder switch reads no file on the UI thread.
+                let stamp =
+                    stamp.or_else(|| sharp.then(|| entry.get().map(|entry| entry.stamp))?);
                 // A missed cache read leaves the header read to the decode job.
                 let animated = if phase == ThumbPhase::CacheRead && image.is_none() {
                     None
@@ -456,6 +495,15 @@ impl App {
                 (ThumbImage::of(picture, sharp, stamp), animated)
             });
         });
+    }
+}
+
+/// The index of `phase` in `ThumbnailJobs::stale_running`.
+const fn phase_slot(phase: ThumbPhase) -> usize {
+    match phase {
+        ThumbPhase::CacheRead => 0,
+        ThumbPhase::Preview => 1,
+        ThumbPhase::Sharp => 2,
     }
 }
 
@@ -838,6 +886,50 @@ mod slot_tests {
             app.thumb_jobs.sharp.running.contains(&0),
             "the new job runs"
         );
+        assert_eq!(app.thumb_jobs.stale_running, [0; 3], "the old job ended");
+    }
+
+    /// The fullscreen view starts no waiting grid job, and the waiting jobs go.
+    #[test]
+    fn waiting_jobs_start_only_in_the_grid() {
+        let mut app = app_with(&["a.png", "b.png"]);
+        app.thumb_jobs
+            .sharp
+            .running
+            .extend(100..100 + MAX_THUMB_JOBS);
+        app.spawn_thumb_decode(0, Rect::new(0, 0, 10, 5));
+        app.thumb_jobs.sharp.running.clear();
+        app.enter_fullscreen_at(1);
+        app.poll_thumbnails();
+        assert!(app.thumb_jobs.sharp.running.is_empty(), "no grid decode");
+        assert!(app.thumb_jobs.sharp.waiting.is_empty());
+    }
+
+    /// A zoom while 4 sharp decodes run: the old decodes keep their slots until they end.
+    #[test]
+    fn stale_jobs_hold_their_slots() {
+        let mut app = app_with(&["a.png"]);
+        app.thumb_jobs.sharp.running.extend(0..MAX_THUMB_JOBS);
+        let old_generation = app.thumb_jobs.generation;
+        app.forget_thumbnails();
+        assert!(
+            !app.has_free_slot(ThumbPhase::Sharp),
+            "the old decodes still run"
+        );
+        assert!(app.has_free_slot(ThumbPhase::Preview));
+
+        app.thumb_jobs
+            .tx
+            .send(ThumbResult {
+                generation: old_generation,
+                index: 0,
+                phase: ThumbPhase::Sharp,
+                image: ThumbImage::Miss,
+                animated: None,
+            })
+            .unwrap();
+        app.poll_thumbnails();
+        assert!(app.has_free_slot(ThumbPhase::Sharp), "one old decode ended");
     }
 
     /// A failed sharp decode must not start again at the next grid pass.

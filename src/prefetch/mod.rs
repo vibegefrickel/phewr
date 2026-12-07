@@ -12,6 +12,11 @@ use tuilibr::pictures::decode::{EmbeddedThumbnail, ScreenImage, decode_image};
 use tuilibr::pictures::kitty::capped_box;
 use tuilibr::pictures::kitty::placement::box_px;
 
+/// The pixel box of `rect`, below the payload cap: the decode size of the fullscreen view.
+pub(crate) fn decode_box(rect: Rect, cell_px: (u32, u32)) -> (u32, u32) {
+    capped_box(box_px(rect, cell_px))
+}
+
 const CACHE_CAPACITY: NonZeroUsize = NonZeroUsize::new(8).unwrap();
 const PREFETCH_RADIUS: usize = 3;
 /// The nearest neighbors come first, and a decode that the user waits for keeps most cores.
@@ -119,7 +124,7 @@ impl Prefetcher {
     }
 
     pub(crate) fn set_target_hint(&mut self, rect: Rect, cell_px: (u32, u32)) {
-        let (w, h) = capped_box(box_px(rect, cell_px));
+        let (w, h) = decode_box(rect, cell_px);
         if w > 0 && h > 0 {
             self.target_hint = Some((w, h));
         }
@@ -165,7 +170,7 @@ impl Prefetcher {
     ) -> Option<ScreenImage> {
         self.cache
             .pop(&index)?
-            .fit_within(capped_box(box_px(rect, cell_px)))
+            .fit_within(decode_box(rect, cell_px))
     }
 
     /// Queue the neighbors of `current`, nearest first, in the direction of the last step. The
@@ -198,7 +203,7 @@ impl Prefetcher {
         rect: Rect,
         cell_px: (u32, u32),
     ) {
-        let target = capped_box(box_px(rect, cell_px));
+        let target = decode_box(rect, cell_px);
         self.cache.push(
             index,
             Prefetched {

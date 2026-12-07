@@ -312,7 +312,7 @@ decisions. Read the long form before you change the code that an item names.
   a folder switch forgets the window. The failure note names the file that mpv played, so for a
   Live Photo it names the motion. A neighbor video opens in a new mpv window. The window returns to the view
   that opened it: the grid stays the grid, and a running slideshow keeps the still of a Live
-  Photo behind the window. `om` in the player view keeps that view for every view that opened the player, also
+  Photo behind the window. A step in a window that `om` in the grid opened keeps the grid. `om` in the player view keeps that view for every view that opened the player, also
   the grid (`request_video_window_from_player`): the last frame stays while the window plays, the
   decoder stops, and after the exit the player plays the file again. phewr polls each mpv window every 100 ms until it exits. The window gets
   `--fs --native-fs=no` and `--hwdec=auto-safe`. `--input-commands` needs mpv 0.38 or later.
@@ -349,7 +349,8 @@ decisions. Read the long form before you change the code that an item names.
 ### Folders, files and the status row
 
 - **Entry kinds:** the first `App::folder_count` entries of `images` are folders, `..` first.
-  Every step of the fullscreen view starts at `App::first_file()`. The thumbnail jobs, the marks,
+  Every step of the fullscreen view, the player and the slideshow walks `App::step_files`: the
+  matches of a search, else every file from `App::first_file()`. The thumbnail jobs, the marks,
   the cell shape and the info panel skip folders. Hidden files, hidden folders and symlinks to
   folders stay out. phewr always starts in the grid, and only `--slideshow` opens another view.
   One folder argument is one `read_dir` (`scanner::read_folder`), sorted by `name_key`. The grid
@@ -397,7 +398,8 @@ decisions. Read the long form before you change the code that an item names.
   it waits 250 ms. A grid loop job counts as a background job. The waits are in
   `docs/grid-and-kitty.md`.
 - **Decodes share the cores:** `LibheifSlot` shares the tile threads. At most 4 thumbnail and 2
-  prefetch decodes run at once, and a cache read never waits behind a cold decode
+  prefetch decodes run at once, also while the jobs of an older generation end, and a cache read
+  never waits behind a cold decode. The waiting grid jobs start only in the grid
   (`docs/app-state.md`, "Thumbnail jobs").
 - **Folder prefetch:** after a rest of 300 ms on a folder cell, one thread decodes the first
   screen of that folder into the disk cache with the same functions as Enter. It pauses while
@@ -448,7 +450,7 @@ The generic Kitty layer lives in `tuilibr::pictures::kitty`. A change of it goes
 - **Terminal storage:** `TerminalImages` tracks the images that the terminal stores, and the
   grid trims the oldest unshown images above `TERMINAL_IMAGE_BUDGET` (128 MB,
   `tuilibr::pictures::kitty::terminal_images`).
-- **Image ids:** the thumbnails count up from 1. The icons start at `ICON_ID_BASE`, the loops at
+- **Image ids:** the thumbnails count up from 1. The icons count down below the loops, the loops at
   `LOOP_ID_BASE` (`1 << 31`, it stays in `app/grid_loops/`), and the video frame is `u32::MAX - 1`. The
   loop player of tuilibr allocates the loop ids through `motion::loop_ids::LoopIds`. The probes use 31 and 32.
 - **Grid loops:** every visible video, animated and Live cell loops after its still, as a Kitty
@@ -467,7 +469,7 @@ The generic Kitty layer lives in `tuilibr::pictures::kitty`. A change of it goes
   image in the terminal foreground (OSC 10). Without an OSC 10 answer, the icons are octant text.
   The design is in `docs/grid-and-kitty.md` ("Grid icons").
 - **Cell size:** `CSI 16 t` gives the cell size, because TIOCGWINSZ includes the window padding
-  of Ghostty. If the terminal answered at start, the run loop asks again after each resize. The
+  of Ghostty. If the terminal answered at start, the run loop asks again one time per pass with a resize. The
   read takes every byte of the tty, so a key typed in that millisecond is lost. A terminal that
   answers neither the probes nor DA1 costs `PROBE_TIMEOUT` (300 ms) one time.
 - **Late probe answer:** the read ends when every owed answer came, or at the DA1 answer. Before

@@ -112,10 +112,14 @@ This page holds the long form of each gotcha in `AGENTS.md`. Each item names the
   for every view that opened the player, also the grid (`request_video_window_from_player`,
   `window_keeps_player`, 2026-11-19: before, only a player from the fullscreen view stayed, and
   the maintainer landed in the grid after Cmd+Q): the last frame stays while the window plays,
-  the decoder stops, and after the exit the player plays the file again. `?`
-  while the window plays deletes the last frame, and the view stays empty until the exit. `App::step_from_video` keeps
+  the decoder stops, and after the exit the player plays the file again. The request takes the
+  last frame before it drops the player (`App::window_frame`, 2026-12-07: before, the frame was
+  always lost, and a redraw during the window left the view empty). `App::step_from_video` keeps
   `video_return`, so a run of videos from the gallery ends in the gallery. A step goes from the
-  file that mpv played, not from the gallery cursor.
+  file that mpv played, not from the gallery cursor. A window that `om` in the grid opened keeps
+  the grid at each step (`VideoWindow::from_grid`, 2026-12-07): the cursor follows, and a
+  neighbor that plays opens in a new window. `q` in the player view hands its window to the grid
+  (`App::hand_window_to_grid`).
 - **mpv window:** phewr follows each mpv window until it exits (`App::poll_video_window`). The
   run loop polls every 100 ms (`WINDOW_POLL`) while a window plays. A step in phewr away from
   the file of the window forgets the window. The window gets `--fs --native-fs=no` and
@@ -183,8 +187,11 @@ This page holds the long form of each gotcha in `AGENTS.md`. Each item names the
 - **Entry kinds:** the first `App::folder_count` entries of `images` are folders, `..` first.
   A folder scan lists no motion of a Live Photo still.
   The scanner pushes them before the first file batch, and the sort at the end of the scan sorts
-  the files only. Every step of the fullscreen view starts at `App::first_file()`, the prefetch
-  gets the first file index, and the thumbnail jobs, the marks, the cell shape and
+  the files only. Every step of the fullscreen view, the player, the slideshow and the mpv window
+  walks `App::step_files`: the matches of a search in grid order, else every file from
+  `App::first_file()` (2026-12-07). The position `[n/m]` of the status row counts a file among
+  these files and a folder among the folder cells (`App::kind_position`). The prefetch decodes only
+  the matches of a search, and the thumbnail jobs, the marks, the cell shape and
   the info panel skip folders. A folder cell has no thumbnail and no Kitty image. An empty
   folder (no file, and no folder besides `..`) shows a note in the status row (`is_empty_folder`
   in `ui/status/mod.rs`). There is no directory picker. A start with several paths lists no
@@ -339,7 +346,8 @@ This page holds the long form of each gotcha in `AGENTS.md`. Each item names the
   hints, the limits and the parked pictures are in `docs/grid-and-kitty.md` ("Terminal storage").
 - **Cell size:** `query_cell_pixel_size` asks with `CSI 16 t`, because TIOCGWINSZ includes the
   window padding of Ghostty (2258 px / 52 rows = 43.42 px). If the terminal answered at
-  start, the run loop asks again after each resize. The read takes every byte of the tty, so
+  start, the run loop asks again after the resize events of one pass, one time (`apply_resize`,
+  2026-12-07: a window drag sends many events). The read takes every byte of the tty, so
   a key typed in that millisecond is lost. After a resize, that read can also take an `ENOENT`
   of the last grid pass. This costs nothing: the resize sets `graphics_storage_dirty`, and the
   next grid write sends `d=A` and every picture again. At the start, the query goes out

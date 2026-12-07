@@ -235,8 +235,8 @@ the picture plan). It holds `Placements`, `Screen`, `Update` and `Layer`.
 - `icons::render` takes the icon from `tuilibr::icons::render` at the pixel size of the icon box.
   The pixels are the foreground color at 45 % of the SVG alpha (`ICON_ALPHA`). `GridIcons` keeps
   at most 64 renders in memory.
-- Each icon has 4 fixed image ids below the loop ids (`ICON_ID_BASE`, `SLOTS`), one per pixel
-  size. The first grid rows get the spare rows, so one grid can need 2 sizes of an icon. A new
+- Each icon has 4 fixed image ids below the loop ids (`first_id`, `SLOTS`), one per pixel
+  size. Each icon counts down from `LOOP_ID_BASE`, so a new icon never reaches the loop ids. The first grid rows get the spare rows, so one grid can need 2 sizes of an icon. A new
   size takes a free id, else the id of a size that no visible cell needs. The placements of
   that id go first.
 - The icons go out with the thumbnails in one frame of the engine. Their placement ids count per

@@ -1,23 +1,14 @@
 //! The folder entries of the grid: the kinds, the step into a folder and the step to the
 //! parent.
 
-use super::{App, EntryKind};
+use super::App;
 use crate::scanner::canonicalize_or_self;
 use std::path::{Path, PathBuf};
 
 impl App {
-    const fn kind_at(&self, index: usize) -> Option<EntryKind> {
-        if index < self.folder_count {
-            Some(EntryKind::Folder)
-        } else if index < self.images.len() {
-            Some(EntryKind::File)
-        } else {
-            None
-        }
-    }
-
-    pub(crate) fn is_folder(&self, index: usize) -> bool {
-        self.kind_at(index) == Some(EntryKind::Folder)
+    /// The folders are the first `folder_count` entries.
+    pub(crate) const fn is_folder(&self, index: usize) -> bool {
+        index < self.folder_count
     }
 
     /// No folder can carry the name `..`.
@@ -36,6 +27,45 @@ impl App {
     /// The entry after the folders.
     pub(crate) const fn first_file(&self) -> usize {
         self.folder_count
+    }
+
+    /// The files that the steps of the fullscreen view, the player and the slideshow walk, in
+    /// grid order: the matches of a search, else every file.
+    pub(crate) fn step_files(&self) -> Vec<usize> {
+        if self.gallery.search_query.is_empty() {
+            return (self.first_file()..self.images.len()).collect();
+        }
+        (self.gallery.filtered_indices.iter())
+            .copied()
+            .filter(|&index| !self.is_folder(index))
+            .collect()
+    }
+
+    /// The file before or after `current` in [`App::step_files`].
+    pub(crate) fn neighbor_file(&self, forward: bool) -> Option<usize> {
+        let files = self.step_files();
+        let position = files.iter().position(|&index| index == self.current)?;
+        let target = if forward {
+            position + 1
+        } else {
+            position.checked_sub(1)?
+        };
+        files.get(target).copied()
+    }
+
+    /// The 1-based position of `index` among the entries of its kind, and their count. A file
+    /// counts among [`App::step_files`], a folder among the folder cells of the grid.
+    pub(crate) fn kind_position(&self, index: usize) -> Option<(usize, usize)> {
+        let same_kind = if self.is_folder(index) {
+            (self.gallery.filtered_indices.iter())
+                .copied()
+                .filter(|&entry| self.is_folder(entry))
+                .collect()
+        } else {
+            self.step_files()
+        };
+        let position = same_kind.iter().position(|&entry| entry == index)?;
+        Some((position + 1, same_kind.len()))
     }
 
     pub(crate) fn selected_is_folder(&self) -> bool {
@@ -100,15 +130,8 @@ impl App {
             .iter()
             .position(|&index| self.images[index] == path);
         if let Some(position) = position {
-            self.place_cursor(position);
+            self.gallery.move_cursor_to(position);
         }
-    }
-
-    /// Put the grid cursor on `position`, or on the last image of a shorter list.
-    pub(super) fn place_cursor(&mut self, position: usize) {
-        let last = self.gallery.filtered_indices.len().saturating_sub(1);
-        self.gallery.cursor = position.min(last);
-        self.gallery.ensure_cursor_visible();
     }
 }
 

@@ -47,6 +47,8 @@ pub(crate) struct LoopState {
     pub(crate) mouse: bool,
     /// True when the terminal answered the cell size query at start. A resize then asks again.
     pub(crate) cell_size_from_terminal: bool,
+    /// A resize event came in this pass. A window drag sends many, and the pass answers one.
+    pub(crate) resized: bool,
     #[cfg(feature = "video")]
     pub(crate) video: VideoState,
 }
@@ -57,6 +59,7 @@ impl LoopState {
             status: config.start_note.clone(),
             answers: LateAnswerFilter::default(),
             cell_size_from_terminal: false,
+            resized: false,
             mouse: config.mouse,
             #[cfg(feature = "video")]
             video: VideoState::new(config),
@@ -83,6 +86,7 @@ pub(crate) fn run(
         if release_held(app, state, Instant::now())? {
             return Ok(());
         }
+        apply_resize(app, state);
         // A picture that the loss limit held back goes out again after its window.
         app.screen.release_held_losses(Instant::now());
 
@@ -141,14 +145,26 @@ fn handle_app_event(app: &mut App, state: &mut LoopState, event: &Event) -> io::
         state.status = None;
         app.scan_error = None;
     }
-    if matches!(event, Event::Resize(..)) && state.cell_size_from_terminal {
-        // A new font gives new cells. A terminal that answered at start answers again without a
-        // timeout.
-        if let Some(cell_px) = query_cell_pixel_size() {
-            app.set_cell_px(cell_px);
-        }
+    if matches!(event, Event::Resize(..)) {
+        state.resized = true;
+        return Ok(false);
     }
     handle_event(app, event)
+}
+
+/// One cell size query and one redraw for all resize events of the pass.
+fn apply_resize(app: &mut App, state: &mut LoopState) {
+    if !std::mem::take(&mut state.resized) {
+        return;
+    }
+    // A new font gives new cells. A terminal that answered at start answers again without a
+    // timeout.
+    if state.cell_size_from_terminal
+        && let Some(cell_px) = query_cell_pixel_size()
+    {
+        app.set_cell_px(cell_px);
+    }
+    app.mark_dirty();
 }
 
 /// True for a key press and a mouse button press. A key release or repeat keeps the note.
@@ -222,7 +238,6 @@ pub(crate) fn poll_background(app: &mut App, pending_emits: &mut Vec<usize>) {
     app.poll_prefetch();
     pending_emits.extend(app.poll_thumbnails());
     app.poll_grid_loops();
-    app.slideshow_tick();
 
     // No frame moves while the help popup is open above the pictures.
     #[cfg(feature = "video")]
@@ -232,6 +247,8 @@ pub(crate) fn poll_background(app: &mut App, pending_emits: &mut Vec<usize>) {
     {
         app.needs_render = true;
     }
+    // After the player poll: a clip that ends in this pass moves the slideshow on in this pass.
+    app.slideshow_tick();
 }
 
 /// Write the Kitty images of the view. Each placement moves the terminal cursor, so in the run
@@ -334,6 +351,10 @@ pub(crate) fn next_timeout(app: &App, pending_emits: &[usize]) -> Duration {
     }
     if let Some(remaining) = app.grid_loop_timeout(Instant::now()) {
         timeout = timeout.min(remaining);
+    }
+    // A loss that the loss limit held back goes out at the end of its window, not at the next wake.
+    if let Some(release) = app.screen.next_held_release() {
+        timeout = timeout.min(release.saturating_duration_since(Instant::now()));
     }
     #[cfg(feature = "video")]
     if app.watches_video_window() {

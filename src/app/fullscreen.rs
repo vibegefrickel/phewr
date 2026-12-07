@@ -1,14 +1,12 @@
 //! The fullscreen view: enter and leave, the steps through the list and the decode.
 
 use super::{App, ViewMode};
-use crate::prefetch::Prefetcher;
+use crate::prefetch::{Prefetcher, decode_box};
 use ratatui::layout::Rect;
 use std::io;
 use std::sync::mpsc;
 use tuilibr::pictures::decode::screen::load_for_screen;
 use tuilibr::pictures::decode::{ScreenImage, spawn_foreground};
-use tuilibr::pictures::kitty::capped_box;
-use tuilibr::pictures::kitty::placement::box_px;
 
 /// A panic in a decode becomes an error: the receiver must get a result.
 pub(super) fn catch_decode<T>(decode: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
@@ -21,11 +19,6 @@ pub(super) struct FullscreenDecode {
     pub(super) index: usize,
     pub(super) rect: Rect,
     rx: mpsc::Receiver<io::Result<ScreenImage>>,
-}
-
-/// The pixel box of `rect`, below the payload cap.
-fn decode_box(rect: Rect, cell_px: (u32, u32)) -> (u32, u32) {
-    capped_box(box_px(rect, cell_px))
 }
 
 impl App {
@@ -92,6 +85,8 @@ impl App {
     pub(crate) fn enter_gallery(&mut self) {
         self.slideshow = None;
         self.mode = ViewMode::Gallery;
+        // The error belongs to the file of the fullscreen view.
+        self.error = None;
         self.loaded = None;
         self.reset_zoom_and_source();
         self.focus_gallery_on_current();
@@ -111,29 +106,32 @@ impl App {
         }
     }
 
+    /// The steps walk [`App::step_files`]: a search steps through its matches.
     pub(crate) fn next(&mut self) {
-        if self.current + 1 < self.images.len() {
-            self.jump_to(self.current + 1);
+        if let Some(next) = self.neighbor_file(true) {
+            self.jump_to(next);
         }
     }
 
     /// The step back stops at the first file. The folders come before it.
     pub(crate) fn prev(&mut self) {
-        if self.current > self.first_file() {
-            self.jump_to(self.current - 1);
+        if let Some(previous) = self.neighbor_file(false) {
+            self.jump_to(previous);
         }
     }
 
     pub(crate) fn first(&mut self) {
-        let first = self.first_file();
-        if self.has_files() && self.current != first {
+        if let Some(&first) = self.step_files().first()
+            && self.current != first
+        {
             self.jump_to(first);
         }
     }
 
     pub(crate) fn last(&mut self) {
-        let last = self.images.len().saturating_sub(1);
-        if self.has_files() && self.current != last {
+        if let Some(&last) = self.step_files().last()
+            && self.current != last
+        {
             self.jump_to(last);
         }
     }
@@ -232,8 +230,12 @@ impl App {
         self.prefetcher
             .set_target_hint(self.image_rect, self.cell_px);
         let mut prefetcher = std::mem::replace(&mut self.prefetcher, Prefetcher::new());
+        // A search prefetches only its matches.
+        let walked: Option<std::collections::HashSet<usize>> =
+            (!self.gallery.search_query.is_empty())
+                .then(|| self.step_files().into_iter().collect());
         prefetcher.kick(self.current, self.first_file(), &self.images, &|i| {
-            self.skips_prefetch(i)
+            self.skips_prefetch(i) || walked.as_ref().is_some_and(|walked| !walked.contains(&i))
         });
         self.prefetcher = prefetcher;
     }
@@ -322,8 +324,8 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::decode_box;
     use crate::app::ViewMode;
+    use crate::prefetch::decode_box;
     use crate::test_support::{app, app_with, app_with_files, test_dir, wait_until};
 
     use ratatui::layout::Rect;
@@ -478,6 +480,17 @@ mod tests {
         app.enter_gallery();
         assert!(app.zoom_state.source.is_none());
         assert!(app.zoom_state.source_for.is_none());
+    }
+
+    /// The grid does not show the error of the file that the fullscreen view showed.
+    #[test]
+    fn enter_gallery_drops_the_error() {
+        let dir = test_dir();
+        let mut app = app_with_files(dir.path(), &["a.png"]);
+        app.enter_fullscreen_at(0);
+        app.error = Some("broken".to_owned());
+        app.enter_gallery();
+        assert_eq!(app.error, None);
     }
 
     #[test]

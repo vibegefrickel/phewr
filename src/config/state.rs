@@ -54,6 +54,7 @@ pub(super) struct ZoomEntry {
     order: u64,
 }
 
+#[cfg(test)]
 pub(crate) fn load_folder_zoom(path: &Path, folder: &Path) -> Option<u16> {
     let state = read_state(path);
     state
@@ -63,6 +64,7 @@ pub(crate) fn load_folder_zoom(path: &Path, folder: &Path) -> Option<u16> {
         .map(|rows| rows.clamp(MIN_VISIBLE_ROWS, MAX_VISIBLE_ROWS))
 }
 
+#[cfg(test)]
 pub(crate) fn load_global_zoom(path: &Path) -> Option<u16> {
     let state = read_state(path);
     state
@@ -193,33 +195,27 @@ impl StateWriter {
         writer
     }
 
-    /// The folder level with the queued changes applied over the file.
-    pub(crate) fn folder_zoom(&self, path: &Path, folder: &Path) -> Option<u16> {
-        let mut rows = load_folder_zoom(path, folder);
+    /// The level of `folder`, else the global level, with the queued changes applied over one
+    /// read of the file.
+    pub(crate) fn zoom_for(&self, path: &Path, folder: &Path) -> Option<u16> {
+        let state = read_state(path);
+        let mut folder_rows = state.zoom.get(folder).map(ZoomValue::rows);
+        let mut global_rows = state.visible_rows;
         for (_, change) in self.pending_for(path) {
             match change {
-                StateChange::SetRows {
-                    folder: Some(f),
-                    rows: set,
-                } if f == folder => {
-                    rows = Some(set.clamp(MIN_VISIBLE_ROWS, MAX_VISIBLE_ROWS));
+                StateChange::SetRows { folder: f, rows } => {
+                    global_rows = Some(rows);
+                    if f.as_deref() == Some(folder) {
+                        folder_rows = Some(rows);
+                    }
                 }
-                StateChange::ClearFolder(f) if f == folder => rows = None,
-                _ => {}
+                StateChange::ClearFolder(f) if f == folder => folder_rows = None,
+                StateChange::ClearFolder(_) => {}
             }
         }
-        rows
-    }
-
-    /// The global level with the queued changes applied over the file.
-    pub(crate) fn global_zoom(&self, path: &Path) -> Option<u16> {
-        let mut rows = load_global_zoom(path);
-        for (_, change) in self.pending_for(path) {
-            if let StateChange::SetRows { rows: set, .. } = change {
-                rows = Some(set.clamp(MIN_VISIBLE_ROWS, MAX_VISIBLE_ROWS));
-            }
-        }
-        rows
+        folder_rows
+            .or(global_rows)
+            .map(|rows| rows.clamp(MIN_VISIBLE_ROWS, MAX_VISIBLE_ROWS))
     }
 
     fn pending_for(&self, path: &Path) -> Vec<(PathBuf, StateChange)> {

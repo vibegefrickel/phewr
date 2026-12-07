@@ -119,7 +119,7 @@ This page holds the full module map of `src/`. `AGENTS.md` ("Layout") holds the 
   JPEG), `LivePhotos` is the side table still -> motion, and `live/identifier.rs` (feature
   `video`) reads the content identifiers of a pair.
 - `image_list.rs`: `SharedImageList`, the list that the scanner fills and the UI reads.
-  `EntryKind`, `FolderEntry` and the folder prefix (`push_folders`, `folder_count`).
+  `FolderEntry` and the folder prefix (`push_folders`, `folder_count`).
   `batch_since` gives the new entries and the list length from one lock, so the scan poll loses
   no batch.
 - `prefetch/`: decodes the neighbors of the fullscreen image ahead of time (`mod.rs`, the tests in

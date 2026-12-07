@@ -71,12 +71,8 @@ fn file_name(app: &App) -> String {
 
 /// The name, the position and the zoom. A slideshow has no status row.
 pub(super) fn fullscreen_bar(app: &App) -> BarParts {
-    let mut parts = vec![format!(
-        "{} [{}/{}]",
-        file_name(app),
-        app.current.saturating_sub(app.first_file()) + 1,
-        app.file_count()
-    )];
+    let (position, count) = app.kind_position(app.current).unwrap_or((0, 0));
+    let mut parts = vec![format!("{} [{position}/{count}]", file_name(app))];
     // The zoom goes before the name when the row is too narrow.
     if app.zoom > 1.0 {
         parts.push(format!("{:.0}%", app.zoom * 100.0));
@@ -193,12 +189,12 @@ pub(super) fn video_bar(app: &App) -> BarParts {
 
 /// The name, the position, the selection and the scan in the middle. The facts and the entry
 /// counts sit at the right. The search line sits in the omnibox.
-pub(super) fn gallery_bar(app: &App, filtered_count: usize) -> BarParts {
+pub(super) fn gallery_bar(app: &App) -> BarParts {
     let mut right = facts(app);
     if app.folder_count > 0 {
         right.push(entry_counts(app));
     }
-    let mut middle: Vec<_> = selected_position(app, filtered_count).into_iter().collect();
+    let mut middle: Vec<_> = selected_position(app).into_iter().collect();
     if !app.selection.is_empty() {
         middle.push(text(
             format!("{} selected", app.selection.len()),
@@ -313,14 +309,13 @@ pub(super) fn shorten_path(text: &str, budget: usize) -> Option<String> {
         .find(|candidate| display_width(candidate) <= budget)
 }
 
-/// The name and the position of the cursor. `None` when the filter matches nothing.
-fn selected_position(app: &App, filtered_count: usize) -> Option<BarText> {
+/// The name and the position of the cursor among the entries of its kind, like the fullscreen
+/// view. `None` when the filter matches nothing.
+fn selected_position(app: &App) -> Option<BarText> {
     let index = app.gallery.selected_index()?;
     let name = &app.filenames[index];
-    Some(text(
-        format!("{name} [{}/{filtered_count}]", app.gallery.cursor + 1),
-        STYLES.text,
-    ))
+    let (position, count) = app.kind_position(index)?;
+    Some(text(format!("{name} [{position}/{count}]"), STYLES.text))
 }
 
 /// The folder cells without `..`.
