@@ -36,11 +36,13 @@ impl App {
                 self.gallery
                     .filtered_indices
                     .extend(old_len..self.images.len());
+            } else if self.filter_rx.is_some() {
+                // Each run copies all names. The new names wait for the end of the running
+                // filter, so a long scan copies the names one time per run, not per batch.
+                self.filter_stale = true;
             } else {
-                // A query that the user typed and that still runs resets the cursor.
-                let typed = self.filter_rx.is_some() && !self.filter_keeps_cursor;
                 self.update_filter();
-                self.filter_keeps_cursor = !typed;
+                self.filter_keeps_cursor = true;
             }
 
             self.known_len = batch.len;
@@ -139,6 +141,7 @@ impl App {
 
     pub(crate) fn update_filter(&mut self) {
         self.filter_keeps_cursor = false;
+        self.filter_stale = false;
         if self.gallery.search_query.is_empty() {
             // The cursor stays on its file. In the full list, the position is the index.
             let selected = self.gallery.selected_index();
@@ -179,6 +182,11 @@ impl App {
             self.filter_keeps_cursor = false;
             self.needs_render = true;
             self.filter_rx = None;
+            // The names of the batches that came during the run.
+            if self.filter_stale {
+                self.update_filter();
+                self.filter_keeps_cursor = true;
+            }
         }
     }
 }
@@ -339,6 +347,30 @@ mod tests {
             Some(1),
             "the cursor keeps b.jpg"
         );
+    }
+
+    /// Batches that come while the filter runs wait for its end, then one more run takes them.
+    #[test]
+    fn batches_during_a_filter_run_filter_again() {
+        let list = SharedImageList::new();
+        let mut app = App::new((8, 16), list.clone());
+        app.gallery.search_query = TextField::from("jpg");
+        list.push_batch(vec![PathBuf::from("/x/a.jpg")]);
+        app.refresh_from_scanner();
+        assert!(app.filter_rx.is_some());
+        list.push_batch(vec![PathBuf::from("/x/b.jpg")]);
+        list.push_batch(vec![PathBuf::from("/x/c.jpg")]);
+        app.refresh_from_scanner();
+        assert!(app.filter_stale, "the running filter keeps its run");
+
+        wait_until(|| {
+            app.poll_filter();
+            app.filter_rx.is_none()
+        });
+        let mut found = app.gallery.filtered_indices.clone();
+        found.sort_unstable();
+        assert_eq!(found, [0, 1, 2]);
+        assert!(!app.filter_stale);
     }
 
     #[test]

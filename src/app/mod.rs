@@ -170,6 +170,8 @@ pub(crate) struct App {
     filter_rx: Option<mpsc::Receiver<Vec<usize>>>,
     /// The pending filter runs the same query on a longer list: the cursor stays on its file.
     filter_keeps_cursor: bool,
+    /// Scan batches came while the filter ran: it runs again on the longer list.
+    filter_stale: bool,
     filter_worker: crate::search::FilterWorker,
 
     thumb_jobs: thumbnails::ThumbnailJobs,
@@ -306,6 +308,7 @@ impl App {
             folder_prefetch: folder_prefetch::FolderPrefetch::default(),
             filter_rx: None,
             filter_keeps_cursor: false,
+            filter_stale: false,
             filter_worker: crate::search::FilterWorker::default(),
             thumb_jobs: thumbnails::ThumbnailJobs::new(),
             stale_image_ids: Vec::new(),

@@ -18,12 +18,13 @@
   - 9: the tests that open the help hold `test_ground(None)`.
   - 10 and 16: the Taken row is checked, and the Camera row drops a repeated brand.
   - 11 to 18: the facts reload after a folder change, a zoom back before the source decodes nothing, the mpv request ends with the player view, a moved file decodes again, a search keeps its cursor during a scan, the yazi list is private, and the player keeps its last frame for mpv.
-- Open (agent): a failed thread probe lets `Player::open` probe again on the UI thread. A scan batch still copies all names for the filter.
+- Done: scan batches that come during a filter run wait for its end, then one more run takes them (`filter_stale`).
+- Done (tuilibr, uncommitted there): `ProbeCache` keeps a failed probe, so `Player::open` after a failed thread probe runs no second ffprobe. phewr needs no change.
 - Open (known limit): a covered embedded JPEG of a preview job gets its disk cache key after the decode (`shortcut:` in `preview_or_cached`). The fullscreen picture sends its pixels again when the help opens.
 - Open (user): try by hand: the help box over a clip that starts, Enter right after a cursor move on a large HEIC, a video open in fullscreen.
 - Open (user): the open points of 2026-11-29 stay: no other Mac has `~/Library/Caches/phewr`, the tests by hand, and the rest of the test run.
 - Open (known limit): a missing yazi plugin `phewr-select` leaves the list file in `$TMPDIR`. A RAW shows the size of its embedded JPEG in the status row.
-- Health: `just check` passes (769 tests, lean set 746, `cargo deny` clean). Review of `cb3db62`: no findings. No workers, no stashes.
+- Health: `just check` passes (770 tests, lean set 747, `cargo deny` clean). Review of `cb3db62`: no findings. No workers, no stashes.
 
 Main goal: **phewr is a speed-focused viewer for all common image and video formats in the terminal, with full mouse support.**
 
