@@ -317,10 +317,7 @@ fn animation_decodes_in_software() {
     let decoder = fake_decoder(animation_info());
     let mut player = player(&decoder, false);
     let args = decoder.last_args();
-    assert!(
-        args.contains(" -map 0:0 -fps_mode cfr -r 10.0000 "),
-        "{args}"
-    );
+    assert!(args.contains(" -map 0:0 -fps_mode cfr -r 10 "), "{args}");
     assert!(args.contains("scale=w=64:h=48:flags=bilinear"), "{args}");
     assert!(!args.contains("-hwaccel"), "{args}");
     assert!(args.ends_with(" -pix_fmt rgba pipe:1"), "{args}");
@@ -365,7 +362,7 @@ fn variable_rate_paces_at_output_rate() {
     let mut player = player(&decoder, true);
     let args = decoder.last_args();
     assert!(
-        args.contains(" -i /videos/clip.mp4 -map 0:0 -fps_mode cfr -r 20.0000 "),
+        args.contains(" -i /videos/clip.mp4 -map 0:0 -fps_mode cfr -r 20 "),
         "{args}"
     );
     assert!(args.contains("-hwaccel videotoolbox"), "{args}");

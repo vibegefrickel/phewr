@@ -22,10 +22,10 @@ fn save_image(dir: &Path, name: &str, width: u32, height: u32) -> PathBuf {
     path
 }
 
-type Gate = Arc<(Mutex<bool>, Condvar)>;
+pub(crate) type Gate = Arc<(Mutex<bool>, Condvar)>;
 
 /// Opens the gate when it drops, so a failed assertion never leaves a blocked rayon worker.
-struct GateGuard(Gate);
+pub(crate) struct GateGuard(pub(crate) Gate);
 
 impl Drop for GateGuard {
     fn drop(&mut self) {
@@ -34,7 +34,7 @@ impl Drop for GateGuard {
 }
 
 /// Hold every decode of `prefetcher` until `open_gate`, so a test never races the rayon pool.
-fn gate_decodes(prefetcher: &mut Prefetcher) -> GateGuard {
+pub(crate) fn gate_decodes(prefetcher: &mut Prefetcher) -> GateGuard {
     let gate: Gate = Arc::new((Mutex::new(false), Condvar::new()));
     let held = Arc::clone(&gate);
     prefetcher.decode = Arc::new(move |path, hint| {
@@ -49,7 +49,7 @@ fn gate_decodes(prefetcher: &mut Prefetcher) -> GateGuard {
     GateGuard(gate)
 }
 
-fn open_gate(gate: &Gate) {
+pub(crate) fn open_gate(gate: &Gate) {
     let (open, signal) = &**gate;
     *open.lock().unwrap() = true;
     signal.notify_all();

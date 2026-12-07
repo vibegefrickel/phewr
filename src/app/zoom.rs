@@ -49,8 +49,16 @@ impl App {
         self.zoom = 1.0;
         self.zoom_state.pan_x = 0.5;
         self.zoom_state.pan_y = 0.5;
-        self.zoom_state.dirty = true;
-        self.needs_render = true;
+        self.mark_zoom_view_dirty();
+    }
+
+    /// Only a source shows a crop. Without one, the fit image stays on the screen, and a new
+    /// level needs no decode and no picture write. The bar draws the level on each pass.
+    fn mark_zoom_view_dirty(&mut self) {
+        if self.zoom_state.source_for == Some(self.current) {
+            self.zoom_state.dirty = true;
+            self.needs_render = true;
+        }
     }
 
     pub(crate) fn zoom_in(&mut self) {
@@ -72,8 +80,7 @@ impl App {
         if new < self.zoom {
             self.zoom = new;
             self.clamp_pan();
-            self.zoom_state.dirty = true;
-            self.needs_render = true;
+            self.mark_zoom_view_dirty();
         }
     }
 
@@ -155,8 +162,11 @@ impl App {
                 (Some(index), Ok(img)) if index == self.current => {
                     self.zoom_state.source = Some(img);
                     self.zoom_state.source_for = Some(index);
-                    self.zoom_state.dirty = true;
-                    self.needs_render = true;
+                    // A zoom back to the fit before the source came keeps the fit on the screen.
+                    if self.zoom > 1.0 {
+                        self.zoom_state.dirty = true;
+                        self.needs_render = true;
+                    }
                 }
                 (Some(index), Err(e)) if index == self.current => {
                     self.zoom_state.source_failed = Some(index);
@@ -390,6 +400,29 @@ mod tests {
         app.load_if_needed();
         assert_eq!(app.zoom_state.source_target, Some(1));
         assert!(app.fullscreen_decode.is_some());
+    }
+
+    /// `+` then `-` before the source came: the fit stays, no second decode and no picture write.
+    #[test]
+    fn zoom_back_before_the_source_keeps_the_fit() {
+        let dir = test_dir();
+        let mut app = app_with_files(dir.path(), &["a.png"]);
+        app.image_rect = Rect::new(0, 0, 2, 2);
+        app.enter_fullscreen_at(0);
+        app.loaded = Some(RgbaImage::new(1, 1).into());
+        app.loaded_for_rect = app.image_rect;
+        app.zoom_in();
+        app.load_if_needed();
+        app.needs_render = false;
+
+        app.zoom_out();
+        assert!(!app.zoom_state.dirty && !app.needs_render);
+        app.load_if_needed();
+        assert!(app.fullscreen_decode.is_none(), "no second fit decode");
+
+        wait_until(|| app.poll_source());
+        assert!(!app.zoom_state.dirty, "the source waits for the next zoom");
+        assert_eq!(app.zoom_state.source_for, Some(0));
     }
 
     #[test]

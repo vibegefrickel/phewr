@@ -643,6 +643,45 @@ fn failed_animation_open_shows_still_with_note() {
     assert_eq!(app.mode, ViewMode::Video, "the player view waits");
 }
 
+/// Enter on a video that the probe cache does not hold: a thread probes it, and the UI thread
+/// runs no ffprobe. The player opens on the pass after the probe.
+#[test]
+fn cold_video_opens_after_a_probe_on_a_thread() {
+    let decoder = fake_decoder(clip_info());
+    decoder.cold.set(true);
+    let mut state = state_with(VideoPlayer::Terminal, std::rc::Rc::clone(&decoder));
+    let (_log, mut runner) = fake_runner();
+    let mut app = video_app();
+    press(&mut app, KeyCode::Enter);
+
+    play_videos(&mut app, &mut state, &mut runner);
+    assert!(app.video.is_none(), "the player waits for the probe");
+    assert!(app.has_pending_work(), "the loop polls for the probe");
+    assert_eq!(decoder.cold_probes(), 0, "no ffprobe on the UI thread");
+
+    decoder.finish_prepare(true);
+    play_videos(&mut app, &mut state, &mut runner);
+    assert!(app.video.is_some());
+    assert!(app.open_probe.is_none());
+}
+
+/// `om` in the grid without mpv: the terminal player can play the animation, so no still shows.
+#[test]
+fn grid_om_without_mpv_returns_to_the_grid() {
+    let mut app = app_before_animation();
+    app.enter_gallery();
+    app.gallery.cursor = 1;
+    let mut state = terminal_state();
+    state.video.mpv = None;
+    let (log, mut runner) = fake_runner();
+
+    crate::test_support::keys(&mut app, "om");
+    play_videos(&mut app, &mut state, &mut runner);
+    assert!(log.borrow().is_empty());
+    assert_eq!(app.mode, ViewMode::Gallery, "no still while a player works");
+    assert_eq!(state.status.as_deref(), Some(MPV_MISSING_NOTE));
+}
+
 #[test]
 fn animation_without_any_player_shows_still() {
     let mut app = app_before_animation();

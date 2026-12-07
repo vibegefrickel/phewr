@@ -129,6 +129,8 @@ fn cursor_move_drops_player() {
 
 #[test]
 fn overlays_drop_player() {
+    // The help deletes the pictures only without a terminal ground.
+    let _ground = tuilibr::frame::test_ground(None);
     let decoder = fake_decoder(clip_info());
     let state = state_with(VideoPlayer::Terminal, Rc::clone(&decoder));
     let mut app = gallery_on_video();

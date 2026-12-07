@@ -567,6 +567,8 @@ fn assert_mode(buffer: &ratatui::buffer::Buffer, letter: &str, color: Color) {
 
 #[test]
 fn mode_names_each_view() {
+    // The help deletes the pictures only without a terminal ground.
+    let _ground = tuilibr::frame::test_ground(None);
     let mut app = app_with(&["a.jpg"]);
     let screen = render(&mut app, None, 100, 30);
     assert!(status_row(&screen).starts_with(" NORMAL  "), "{screen}");
@@ -593,6 +595,8 @@ fn mode_names_each_view() {
 
 #[test]
 fn mode_is_one_letter_on_a_narrow_screen() {
+    // The help deletes the pictures only without a terminal ground.
+    let _ground = tuilibr::frame::test_ground(None);
     let mut app = app_with(&["a.jpg"]);
     let screen = render(&mut app, None, 59, 30);
     assert_eq!(status_parts(&screen), ["N", "a.jpg [1/1]"], "{screen}");

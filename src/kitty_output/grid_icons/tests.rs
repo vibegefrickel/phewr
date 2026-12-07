@@ -171,6 +171,8 @@ fn new_size_replaces_the_image() {
 
 #[test]
 fn help_and_other_views_take_the_icons_away() {
+    // The help deletes the pictures only without a terminal ground.
+    let _ground = tuilibr::frame::test_ground(None);
     let mut app = icon_app(2);
     let mut terminal = FakeTerminal::new();
     draw_and_sync(&mut app, &mut terminal);

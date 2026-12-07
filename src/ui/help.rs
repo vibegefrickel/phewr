@@ -164,6 +164,8 @@ mod tests {
 
     #[test]
     fn lists_keys_in_two_columns() {
+        // The help deletes the pictures only without a terminal ground.
+        let _ground = tuilibr::frame::test_ground(None);
         let mut app = app_with(&["a.jpg"]);
         app.help_visible = true;
         let screen = render(&mut app, None, 120, 52);
@@ -216,6 +218,8 @@ mod tests {
 
     #[test]
     fn narrow_terminal_gets_one_column() {
+        // The help deletes the pictures only without a terminal ground.
+        let _ground = tuilibr::frame::test_ground(None);
         let mut app = app_with(&["a.jpg"]);
         app.help_visible = true;
         let rows = buffer::rows(&render_buffer(&mut app, None, 80, 120));
@@ -243,6 +247,8 @@ mod tests {
     /// padding of tuilibr, 2026-11-20).
     #[test]
     fn body_starts_under_the_title() {
+        // The help deletes the pictures only without a terminal ground.
+        let _ground = tuilibr::frame::test_ground(None);
         let mut app = app_with(&["a.jpg"]);
         app.help_visible = true;
         let rows = buffer::rows(&render_buffer(&mut app, None, 120, 60));
@@ -266,6 +272,8 @@ mod tests {
     /// One column does not fit 30 rows, so the box keeps two columns and cuts text, not keys.
     #[test]
     fn low_narrow_terminal_keeps_two_columns() {
+        // The help deletes the pictures only without a terminal ground.
+        let _ground = tuilibr::frame::test_ground(None);
         let mut app = app_with(&["a.jpg"]);
         app.help_visible = true;
         let rows = buffer::rows(&render_buffer(&mut app, None, 80, 30));
@@ -282,6 +290,8 @@ mod tests {
 
     #[test]
     fn two_columns_from_104_columns() {
+        // The help deletes the pictures only without a terminal ground.
+        let _ground = tuilibr::frame::test_ground(None);
         let mut app = app_with(&["a.jpg"]);
         app.help_visible = true;
         let mut two_columns = |width| {

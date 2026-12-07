@@ -358,6 +358,8 @@ fn animation_over_budget_keeps_still() {
 
 #[test]
 fn help_popup_restarts_animation() {
+    // The help deletes the pictures only without a terminal ground.
+    let _ground = tuilibr::frame::test_ground(None);
     let mut app = animation_app(3);
     let mut terminal = FakeTerminal::new();
     place_stills(&mut app, &mut terminal);
@@ -756,6 +758,8 @@ fn redraw_places_current_frame() {
 
 #[test]
 fn overlays_and_fullscreen_stop_loops() {
+    // The help deletes the pictures only without a terminal ground.
+    let _ground = tuilibr::frame::test_ground(None);
     let mut app = clip_app(3);
     let mut terminal = FakeTerminal::new();
     place_stills(&mut app, &mut terminal);

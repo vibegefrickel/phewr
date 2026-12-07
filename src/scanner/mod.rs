@@ -151,8 +151,10 @@ struct Listing {
     files: Vec<PathBuf>,
 }
 
-/// The read errors go to `list`.
+/// The read errors go to `list`. The files get canonical paths, the keys of every path cache (the
+/// parked thumbnails, the disk cache, the facts), also for the `.` of a start without arguments.
 fn read_folder(dir: &Path, list: &SharedImageList) -> Listing {
+    let dir = &canonicalize_or_self(dir);
     let mut listing = Listing {
         folder_names: Vec::new(),
         files: Vec::new(),

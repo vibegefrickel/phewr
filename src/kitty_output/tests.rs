@@ -377,6 +377,23 @@ fn help_box_covers_fullscreen_picture_and_video_frame() {
     }
 }
 
+/// The player view that waits for its mpv window keeps the last frame, so a redraw after a
+/// delete (a help box without a ground, a resize) places it again.
+#[cfg(feature = "video")]
+#[test]
+fn player_waiting_for_window_draws_its_last_frame() {
+    let mut app = playing_app();
+    let (_exit, receiver) = std::sync::mpsc::channel();
+    app.watch_video_window(receiver, false);
+    app.leave_for_window(true);
+    assert!(app.video.is_none(), "the decoder stops");
+    let mut out = Vec::new();
+    assert!(super::render_video_frame_to(&app, &mut out, false).unwrap());
+    for path in tuilibr::pictures::kitty::protocol::temp_file_paths(&out) {
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
 #[cfg(feature = "video")]
 #[test]
 fn video_without_frame_writes_nothing() {
@@ -526,6 +543,8 @@ fn video_frame_transient_with_animations() {
 #[cfg(feature = "video")]
 #[test]
 fn help_popup_gets_no_video_frame() {
+    // The help deletes the pictures only without a terminal ground.
+    let _ground = tuilibr::frame::test_ground(None);
     let mut app = playing_app();
     app.help_visible = true;
     let mut out = Vec::new();

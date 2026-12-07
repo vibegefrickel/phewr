@@ -37,7 +37,10 @@ impl App {
                     .filtered_indices
                     .extend(old_len..self.images.len());
             } else {
+                // A query that the user typed and that still runs resets the cursor.
+                let typed = self.filter_rx.is_some() && !self.filter_keeps_cursor;
                 self.update_filter();
+                self.filter_keeps_cursor = !typed;
             }
 
             self.known_len = batch.len;
@@ -135,6 +138,7 @@ impl App {
     }
 
     pub(crate) fn update_filter(&mut self) {
+        self.filter_keeps_cursor = false;
         if self.gallery.search_query.is_empty() {
             // The cursor stays on its file. In the full list, the position is the index.
             let selected = self.gallery.selected_index();
@@ -157,8 +161,22 @@ impl App {
     pub(crate) fn poll_filter(&mut self) {
         let results = self.filter_rx.as_ref().and_then(|rx| rx.try_recv().ok());
         if let Some(results) = results {
+            let selected = self
+                .filter_keeps_cursor
+                .then(|| self.gallery.selected_index())
+                .flatten();
             self.gallery.filtered_indices = results;
-            self.gallery.reset_cursor();
+            let position = selected.and_then(|index| {
+                self.gallery
+                    .filtered_indices
+                    .iter()
+                    .position(|&found| found == index)
+            });
+            match position {
+                Some(position) => self.gallery.move_cursor_to(position),
+                None => self.gallery.reset_cursor(),
+            }
+            self.filter_keeps_cursor = false;
             self.needs_render = true;
             self.filter_rx = None;
         }
@@ -287,6 +305,40 @@ mod tests {
             app.filter_rx.is_none()
         });
         assert_eq!(app.gallery.filtered_indices, vec![0]);
+    }
+
+    /// A scan batch filters the query again, and the cursor stays on its match.
+    #[test]
+    fn scan_batch_keeps_the_cursor_of_a_search() {
+        let list = SharedImageList::new();
+        let mut app = App::new((8, 16), list.clone());
+        app.gallery.search_query = TextField::from("jpg");
+        list.push_batch(vec![PathBuf::from("/x/a.jpg"), PathBuf::from("/x/b.jpg")]);
+        app.refresh_from_scanner();
+        wait_until(|| {
+            app.poll_filter();
+            app.filter_rx.is_none()
+        });
+        let position = app
+            .gallery
+            .filtered_indices
+            .iter()
+            .position(|&i| i == 1)
+            .unwrap();
+        app.gallery.move_cursor_to(position);
+
+        list.push_batch(vec![PathBuf::from("/x/c.jpg")]);
+        app.refresh_from_scanner();
+        wait_until(|| {
+            app.poll_filter();
+            app.filter_rx.is_none()
+        });
+        assert_eq!(app.gallery.filtered_indices.len(), 3);
+        assert_eq!(
+            app.gallery.selected_index(),
+            Some(1),
+            "the cursor keeps b.jpg"
+        );
     }
 
     #[test]

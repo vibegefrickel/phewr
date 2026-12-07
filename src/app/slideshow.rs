@@ -90,7 +90,7 @@ impl App {
         if !show.paused {
             show.next_at = Instant::now() + show.interval;
         }
-        self.needs_render = true;
+        // The loop draws the badge on each pass. A new picture write sends the whole image again.
         #[cfg(feature = "video")]
         self.replay_after_toggle();
     }
@@ -110,7 +110,6 @@ impl App {
             show.interval = interval;
             show.next_at = Instant::now() + interval;
         }
-        self.needs_render = true;
     }
 
     /// Restart the countdown, for example after a step of the user.
@@ -246,6 +245,19 @@ mod tests {
     use image::RgbaImage;
 
     use super::Slideshow;
+
+    /// `[`, `]` and Space change only the badge: the picture does not go out again.
+    #[test]
+    fn interval_and_pause_keys_write_no_picture() {
+        let mut app = app_with(&["a.png", "b.png"]);
+        app.enter_fullscreen_at(0);
+        app.start_slideshow();
+        app.needs_render = false;
+        app.slideshow_adjust_interval(1.0);
+        app.slideshow_toggle_pause();
+        app.slideshow_toggle_pause();
+        assert!(!app.needs_render);
+    }
     use std::time::{Duration, Instant};
 
     #[test]

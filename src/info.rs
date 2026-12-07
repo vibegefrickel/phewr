@@ -104,7 +104,7 @@ fn exif_rows(path: &Path) -> Vec<(String, String)> {
     let make = value(Tag::Make);
     let model = value(Tag::Model);
     let camera = match (make, model) {
-        (Some(make), Some(model)) if model.starts_with(&make) => model,
+        (Some(make), Some(model)) if repeats_brand(&make, &model) => model,
         (Some(make), Some(model)) => format!("{make} {model}"),
         (Some(make), None) => make,
         (None, Some(model)) => model,
@@ -116,8 +116,11 @@ fn exif_rows(path: &Path) -> Vec<(String, String)> {
     if let Some(lens) = value(Tag::LensModel) {
         rows.push(("Lens".to_owned(), lens));
     }
-    if let Some(taken) = value(Tag::DateTimeOriginal).or_else(|| value(Tag::DateTime)) {
-        rows.push(("Taken".to_owned(), taken));
+    if let Some(taken) = taken_at(&exif) {
+        rows.push((
+            "Taken".to_owned(),
+            taken.strftime("%Y-%m-%d %H:%M:%S").to_string(),
+        ));
     }
     if let Some(exposure) = value(Tag::ExposureTime) {
         rows.push(("Exposure".to_owned(), exposure));
@@ -156,9 +159,22 @@ fn exif_rows(path: &Path) -> Vec<(String, String)> {
     rows
 }
 
+/// True when the model names the brand of the make: "NIKON CORPORATION" and "NIKON D850".
+fn repeats_brand(make: &str, model: &str) -> bool {
+    let brand = make.split_whitespace().next().unwrap_or_default();
+    model
+        .get(..brand.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(brand))
+}
+
 /// `DateTimeOriginal`, else `DateTime`, as `YYYY-MM-DD HH:MM`.
 pub(crate) fn date_taken(path: &Path) -> Option<String> {
-    let exif = read_exif(path)?;
+    let date = taken_at(&read_exif(path)?)?;
+    Some(date.strftime("%Y-%m-%d %H:%M").to_string())
+}
+
+/// The status row and the info pane show the same checked date.
+fn taken_at(exif: &exif::Exif) -> Option<jiff::civil::DateTime> {
     let field = exif
         .get_field(Tag::DateTimeOriginal, In::PRIMARY)
         .or_else(|| exif.get_field(Tag::DateTime, In::PRIMARY))?;
@@ -167,17 +183,28 @@ pub(crate) fn date_taken(path: &Path) -> Option<String> {
     };
     let date = exif::DateTime::from_ascii(values.first()?).ok()?;
     // `from_ascii` accepts the zero date of an unset camera clock and month 13. jiff refuses both.
-    let date = jiff::civil::DateTime::new(
+    jiff::civil::DateTime::new(
         i16::try_from(date.year).ok()?,
         i8::try_from(date.month).ok()?,
         i8::try_from(date.day).ok()?,
         i8::try_from(date.hour).ok()?,
         i8::try_from(date.minute).ok()?,
-        0,
+        // jiff has no leap second, so `:60` shows as `:59`.
+        i8::try_from(date.second.min(59)).ok()?,
         0,
     )
-    .ok()?;
-    Some(date.strftime("%Y-%m-%d %H:%M").to_string())
+    .ok()
+}
+
+/// The cap of the decoders of tuilibr for a whole-file read.
+const MAX_EXIF_FILE_BYTES: u64 = 512 * 1024 * 1024;
+
+/// True for the byte order marks of TIFF, `II*` or `MM*`.
+fn starts_like_tiff(file: &File) -> bool {
+    let mut head = [0; 4];
+    // A read at an offset keeps the file position for the EXIF reader.
+    std::os::unix::fs::FileExt::read_exact_at(file, &mut head, 0).is_ok()
+        && matches!(head, [b'I', b'I', 42, 0] | [b'M', b'M', 0, 42])
 }
 
 /// JPEG, TIFF (with the TIFF-based RAW formats), HEIF, PNG, WebP and JPEG XL.
@@ -187,6 +214,10 @@ fn read_exif(path: &Path) -> Option<exif::Exif> {
         return exif::Reader::new().read_raw(decode::jxl::exif(path)?).ok();
     }
     let file = File::open(path).ok()?;
+    // kamadak-exif reads a whole TIFF-based file (TIFF and most RAW formats) into memory.
+    if file.metadata().ok()?.len() > MAX_EXIF_FILE_BYTES && starts_like_tiff(&file) {
+        return None;
+    }
     exif::Reader::new()
         .read_from_container(&mut BufReader::new(file))
         .ok()
@@ -405,6 +436,31 @@ mod tests {
 
         let model = exif_rows_for(&[ascii(Tag::Model, "Z 6")]);
         assert_eq!(row(&model, "Camera"), Some("Z 6"));
+
+        let nikon = exif_rows_for(&[
+            ascii(Tag::Make, "NIKON CORPORATION"),
+            ascii(Tag::Model, "NIKON D850"),
+        ]);
+        assert_eq!(row(&nikon, "Camera"), Some("NIKON D850"), "one brand");
+    }
+
+    /// The pane shows no date that the status row refuses.
+    #[test]
+    fn taken_row_skips_an_unset_clock() {
+        let zero = exif_rows_for(&[ascii(Tag::DateTimeOriginal, "0000:00:00 00:00:00")]);
+        assert_eq!(row(&zero, "Taken"), None);
+    }
+
+    /// A TIFF above the cap gives no EXIF read, so no whole-file read.
+    #[test]
+    fn large_tiff_skips_the_exif_read() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), [b'I', b'I', 42, 0]).unwrap();
+        file.as_file().set_len(MAX_EXIF_FILE_BYTES + 1).unwrap();
+        assert!(starts_like_tiff(file.as_file()));
+        assert!(read_exif(file.path()).is_none());
+        std::fs::write(file.path(), b"\xff\xd8\xff\xe0").unwrap();
+        assert!(!starts_like_tiff(file.as_file()));
     }
 
     #[test]

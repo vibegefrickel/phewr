@@ -219,7 +219,7 @@ pub(crate) fn poll_background(app: &mut App, pending_emits: &mut Vec<usize>) {
     app.poll_cell_shape();
     app.poll_fullscreen();
     app.poll_source();
-    app.prefetcher.poll();
+    app.poll_prefetch();
     pending_emits.extend(app.poll_thumbnails());
     app.poll_grid_loops();
     app.slideshow_tick();

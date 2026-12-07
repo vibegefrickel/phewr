@@ -239,6 +239,8 @@ mod tests {
 
     #[test]
     fn dropped_exit_releases_slideshow() {
+        // The help deletes the pictures only without a terminal ground.
+        let _ground = tuilibr::frame::test_ground(None);
         let mut app = slideshow_video_app();
         let mut state = window_state();
         let (_log, mut runner) = fake_runner();
@@ -394,6 +396,8 @@ mod tests {
 
     #[test]
     fn step_behind_overlay_is_ignored() {
+        // The help deletes the pictures only without a terminal ground.
+        let _ground = tuilibr::frame::test_ground(None);
         let mut app = fullscreen_app_on_video(&["a.jpg", "clip.mp4", "b.jpg"], false);
         let mut state = window_state();
         let (_log, mut runner) = fake_runner();

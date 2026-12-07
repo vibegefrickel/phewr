@@ -303,6 +303,8 @@ fn empty_video_cell_shows_play_icon() {
 
 #[test]
 fn help_popup_hides_icons() {
+    // The help deletes the pictures only without a terminal ground.
+    let _ground = tuilibr::frame::test_ground(None);
     let mut app = folder_app(&["..", "summer"], &["a.jpg", "clip.mp4"]);
     app.help_visible = true;
     let buffer = render_buffer(&mut app, None, 100, 30);

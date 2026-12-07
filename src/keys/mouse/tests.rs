@@ -235,6 +235,8 @@ fn right_click_on_a_gap_closes_info_panel_without_moving_cursor() {
 
 #[test]
 fn status_row_click_toggles_help() {
+    // The help deletes the pictures only without a terminal ground.
+    let _ground = tuilibr::frame::test_ground(None);
     let mut app = gallery_app(9);
     draw_frame(&mut app, 120, 24);
     let status = ui::panes(app.layout.screen, &app).status;
@@ -421,6 +423,8 @@ fn player_leaves_on_right_click_only() {
 #[test]
 fn player_status_row_click_opens_help() {
     use crate::test_support::video::video_app;
+    // The help deletes the pictures only without a terminal ground.
+    let _ground = tuilibr::frame::test_ground(None);
 
     let mut app = video_app();
     draw_frame(&mut app, 120, 24);

@@ -81,11 +81,7 @@ pub(crate) fn render_video_frame_to(
     out: &mut impl Write,
     clear: bool,
 ) -> io::Result<bool> {
-    let frame = app
-        .video
-        .as_ref()
-        .and_then(|v| v.current_frame.as_ref())
-        .filter(|_| !app.help_hides_pictures());
+    let frame = app.shown_frame().filter(|_| !app.help_hides_pictures());
     let Some(frame) = frame else {
         out.flush()?;
         return Ok(false);

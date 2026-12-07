@@ -53,6 +53,7 @@ impl App {
         self.fullscreen_decode = None;
         self.error = None;
         self.scan_error = None;
+        self.forget_file_facts();
     }
 
     /// Apply the saved zoom level for `dir`. A folder without its own entry falls back to the

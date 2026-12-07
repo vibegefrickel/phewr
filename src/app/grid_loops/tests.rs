@@ -379,6 +379,8 @@ fn hidden_cell_cancels_its_job() {
 #[cfg(feature = "video")]
 #[test]
 fn overlay_starts_no_job() {
+    // The help deletes the pictures only without a terminal ground.
+    let _ground = tuilibr::frame::test_ground(None);
     let dir = test_dir();
     let mut app = grid_app(dir.path(), &["clip.mp4"], &Config::default());
     app.help_visible = true;

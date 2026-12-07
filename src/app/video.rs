@@ -17,6 +17,9 @@ pub(super) struct VideoWindow {
     exit: mpsc::Receiver<Option<i32>>,
     /// True when a slideshow plays the video once and waits for the window.
     holds_slideshow: bool,
+    /// The last frame of the player view that waits for the window. A redraw after a delete
+    /// places it again.
+    last_frame: Option<crate::player::Frame>,
 }
 
 /// The exit code and the files of a followed mpv window, for the status note.
@@ -47,6 +50,9 @@ impl App {
         self.motion = self.live_motion(index).map(Path::to_path_buf);
         self.video_window = None;
         self.clear_before_video = true;
+        // A request of an earlier player view never opens a window for this one.
+        self.video_window_request = false;
+        self.window_keeps_player = false;
     }
 
     /// True while the player plays the motion of a Live Photo.
@@ -95,6 +101,8 @@ impl App {
     pub(crate) fn exit_video(&mut self) {
         self.video = None;
         self.motion = None;
+        self.video_window_request = false;
+        self.window_keeps_player = false;
         self.mode = ViewMode::Gallery;
         self.needs_render = true;
     }
@@ -116,7 +124,14 @@ impl App {
     #[cfg(feature = "video")]
     pub(crate) fn leave_for_window(&mut self, keep_player: bool) {
         if keep_player {
-            // The decoder stops: the window is the only playback.
+            // The decoder stops: the window is the only playback. Its last frame stays.
+            let frame = self
+                .video
+                .as_mut()
+                .and_then(|player| player.current_frame.take());
+            if let Some(window) = self.video_window.as_mut() {
+                window.last_frame = frame;
+            }
             self.video = None;
             self.needs_render = true;
         } else if !self.slideshow_shows_still(self.current) || !self.show_still() {
@@ -180,7 +195,18 @@ impl App {
             played: self.video_path().to_path_buf(),
             exit,
             holds_slideshow,
+            last_frame: None,
         });
+    }
+
+    /// The frame that the player view shows: the frame of the player, else the last frame that it
+    /// left for the mpv window.
+    #[cfg(feature = "video")]
+    pub(crate) fn shown_frame(&self) -> Option<&crate::player::Frame> {
+        self.video
+            .as_ref()
+            .and_then(|player| player.current_frame.as_ref())
+            .or_else(|| self.video_window.as_ref()?.last_frame.as_ref())
     }
 
     #[cfg(feature = "video")]
@@ -402,6 +428,22 @@ mod tests {
         app.folder_count = 1;
         assert!(!app.opens_in_player(0));
         assert!(!crate::test_support::keys(&mut app, "om"));
+        assert!(!app.take_video_window_request());
+    }
+
+    /// `o m q` in one input batch: the request of the left player never opens mpv for the next
+    /// video.
+    #[test]
+    fn window_request_ends_with_the_player_view() {
+        let mut app = app_with(&["clip.mp4", "b.png"]);
+        app.enter_fullscreen_selected();
+        app.request_video_window_from_player();
+        app.exit_video();
+        assert!(!app.take_video_window_request());
+        assert!(!app.take_window_keeps_player());
+
+        app.request_video_window_from_player();
+        app.enter_video(0);
         assert!(!app.take_video_window_request());
     }
 

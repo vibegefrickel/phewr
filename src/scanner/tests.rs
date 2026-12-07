@@ -475,3 +475,17 @@ fn file_arguments_become_absolute() {
     assert_eq!(batch.paths, [std::env::current_dir().unwrap().join(&file)]);
     assert_eq!(batch.filenames, ["clip:1.png"]);
 }
+
+/// A folder argument such as `.` or `a/../b` lists canonical paths, the keys of every path cache.
+#[test]
+fn folder_scan_lists_canonical_paths() {
+    let root = tempfile::tempdir().unwrap();
+    let canonical = fs::canonicalize(root.path()).unwrap();
+    fs::create_dir(canonical.join("sub")).unwrap();
+    fs::write(canonical.join("a.png"), b"synthetic").unwrap();
+    let list = SharedImageList::new();
+    super::scan_folder(&canonical.join("sub").join(".."), &list, false);
+    let batch = list.batch_since(0);
+    let files: Vec<&PathBuf> = batch.paths.iter().filter(|path| !path.is_dir()).collect();
+    assert_eq!(files, [&canonical.join("a.png")]);
+}

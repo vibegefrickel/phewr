@@ -252,6 +252,8 @@ mod tests {
     #[test]
     fn handlers_write_to_app_output() {
         const DELETE_ALL: &[u8] = b"\x1b_Ga=d,d=A,q=2\x1b\\";
+        // The help deletes the pictures only without a terminal ground.
+        let _ground = tuilibr::frame::test_ground(None);
         let mut app = gallery_app(3);
         app.screen.record(5, 16);
 
@@ -270,6 +272,8 @@ mod tests {
 
     #[test]
     fn any_key_only_closes_help() {
+        // The help deletes the pictures only without a terminal ground.
+        let _ground = tuilibr::frame::test_ground(None);
         let mut app = gallery_app(3);
 
         assert!(!char_key(&mut app, '?'));

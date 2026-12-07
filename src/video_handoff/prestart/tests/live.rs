@@ -127,6 +127,8 @@ fn cursor_move_drops_motion_player() {
 
 #[test]
 fn overlays_drop_motion_player() {
+    // The help deletes the pictures only without a terminal ground.
+    let _ground = tuilibr::frame::test_ground(None);
     let dir = tempfile::tempdir().unwrap();
     let mut app = idle_on_still(dir.path());
     let decoder = fake_decoder(clip_info());

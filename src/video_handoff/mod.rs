@@ -11,6 +11,7 @@ use crate::run_loop::LoopState;
 pub(crate) use prestart::{VideoPrestart, prestart_timeout};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::mpsc::TryRecvError;
 use std::time::Instant;
 use tuilibr::pictures::kitty::Transfer;
 use tuilibr::pictures::motion::decoder::{Decoder, SystemDecoder};
@@ -55,6 +56,10 @@ pub(crate) fn play_videos(app: &mut App, state: &mut LoopState, runner: &mut imp
 }
 
 fn start_video_view(app: &mut App, state: &mut LoopState, runner: &mut impl mpv::Runner) {
+    // A probe for a player view that is gone keeps no busy poll alive.
+    if app.mode != ViewMode::Video {
+        app.open_probe = None;
+    }
     // The player view waits for the mpv window of its video with the last frame.
     if app.mode != ViewMode::Video || app.video.is_some() || app.watches_video_window() {
         return;
@@ -132,6 +137,9 @@ fn open_terminal_player(app: &mut App, state: &mut LoopState, program: &Path) {
     } else {
         None
     };
+    if prestarted.is_none() && !probe_done(app, state, &path) {
+        return;
+    }
     // A new run ends the prestarted ffmpeg first: two waiting ffmpeg runs of a 4K HLG clip hold
     // about 900 MB.
     app.video_prestart.drop_player();
@@ -166,6 +174,37 @@ fn open_terminal_player(app: &mut App, state: &mut LoopState, program: &Path) {
     }
 }
 
+/// The UI thread runs no ffprobe and writes no color cube: a thread does both for a file that the
+/// probe cache does not hold. `false` while the thread runs, so the next pass asks again. A
+/// failed probe is done too, and the open shows its error.
+fn probe_done(app: &mut App, state: &LoopState, path: &Path) -> bool {
+    let decoder = &state.video.decoder;
+    if decoder.cached_probe(path).is_some() {
+        app.open_probe = None;
+        return true;
+    }
+    if app
+        .open_probe
+        .as_ref()
+        .is_none_or(|(probed, _)| probed != path)
+    {
+        let dirs = Vec::from(
+            cube_dirs(&app.disk_cache_dir)
+                .paths()
+                .map(Path::to_path_buf),
+        );
+        app.open_probe = Some((path.to_path_buf(), decoder.prepare_on_thread(path, dirs)));
+    }
+    let waits = app
+        .open_probe
+        .as_ref()
+        .is_some_and(|(_, receiver)| matches!(receiver.try_recv(), Err(TryRecvError::Empty)));
+    if !waits {
+        app.open_probe = None;
+    }
+    !waits
+}
+
 /// Open the current video in the mpv window, and show the view behind it
 /// ([`App::leave_for_window`]).
 ///
@@ -189,7 +228,7 @@ fn open_window(
     };
     let prefix = reason.map_or_default(|reason| format!("{reason}: "));
     let Some(program) = state.video.mpv.as_deref() else {
-        leave_without_window(app, keep_player);
+        leave_without_window(app, state, keep_player);
         state.status = Some(format!("{prefix}{MPV_MISSING_NOTE}"));
         return;
     };
@@ -216,7 +255,7 @@ fn open_window(
             });
         }
         Err(error) => {
-            leave_without_window(app, keep_player);
+            leave_without_window(app, state, keep_player);
             state.status = Some(format!("{prefix}mpv did not start ({error})"));
         }
     }
@@ -228,11 +267,11 @@ fn leave_for_window(app: &mut App, keep_player: bool) {
     app.focus_gallery_on_current();
 }
 
-/// The window did not open: the player view plays on. An animation and a Live Photo show their
-/// still, and a running slideshow shows it for its interval. A video goes to the grid, and the
-/// grid stops the slideshow.
-fn leave_without_window(app: &mut App, keep_player: bool) {
-    if !keep_player && app.show_still() {
+/// The window did not open: the player view plays on. When no player can play, an animation and
+/// a Live Photo show their still, and a running slideshow shows it for its interval. Else a file
+/// goes to the grid, and the grid stops the slideshow.
+fn leave_without_window(app: &mut App, state: &LoopState, keep_player: bool) {
+    if !keep_player && terminal_player_program(app, state).is_err() && app.show_still() {
         app.focus_gallery_on_current();
         return;
     }

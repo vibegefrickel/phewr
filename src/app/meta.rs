@@ -197,6 +197,12 @@ impl App {
         }
     }
 
+    /// A file that changed since its read shows its new facts after a folder change.
+    pub(super) fn forget_file_facts(&mut self) {
+        self.meta.cache.clear();
+        self.info_cache.clear();
+    }
+
     /// Put the probed length into the facts of the still.
     fn poll_motion_length(&mut self) {
         let Some((path, receiver)) = &self.meta.motion_probe else {
@@ -209,7 +215,8 @@ impl App {
         };
         if let Some(meta) = self.meta.cache.get_mut(path) {
             meta.motion_seconds = length;
-            self.needs_render = length.is_some();
+            // A failed probe keeps a render that another event asked for.
+            self.needs_render |= length.is_some();
         }
         self.meta.motion_probe = None;
     }
@@ -242,6 +249,22 @@ mod tests {
     use std::path::Path;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// A folder change forgets the facts, so a file that changed shows its new facts.
+    #[test]
+    fn folder_change_forgets_the_facts() {
+        let dir = crate::test_support::test_dir();
+        let mut app = app_with_files(dir.path(), &["a.png"]);
+        let path = app.images[0].clone();
+        app.meta
+            .cache
+            .put(path.clone(), crate::file_meta::FileMeta::default());
+        app.info_cache
+            .put(path.clone(), crate::info::ImageInfo::default());
+        app.switch_to_dir(dir.path());
+        assert!(!app.meta.cache.contains(&path));
+        assert!(!app.info_cache.contains(&path));
+    }
 
     /// A Live app whose still `a.png` pairs with an existing `a.mov`.
     fn live_app(dir: &Path) -> crate::app::App {

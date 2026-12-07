@@ -277,6 +277,11 @@ impl Prefetcher {
         });
     }
 
+    /// True while a decode of `index` runs.
+    pub(crate) fn is_pending(&self, index: usize) -> bool {
+        self.pending.contains(&index)
+    }
+
     pub(crate) fn has_jobs(&self) -> bool {
         !self.pending.is_empty() || !self.queue.is_empty()
     }
@@ -333,4 +338,4 @@ fn neighbor_order(current: usize, files: Range<usize>, direction: Option<bool>) 
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -3,6 +3,7 @@
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -82,7 +83,19 @@ fn write_list(paths: &[PathBuf], list_dir: &Path) -> io::Result<PathBuf> {
         }
     }
     let list = list_dir.join(format!("phewr-marks-{}.txt", std::process::id()));
-    std::fs::write(&list, text)?;
+    // A stale file of an old process with the same id goes. `remove_file` deletes a symlink, not
+    // its target, and `create_new` refuses a file or a link that appears in between.
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "a missing file is the normal case, and create_new refuses any other leftover"
+    )]
+    let _ = std::fs::remove_file(&list);
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&list)?;
+    io::Write::write_all(&mut file, &text)?;
     Ok(list)
 }
 
@@ -285,6 +298,28 @@ mod tests {
         );
         assert!(result.unwrap().is_err());
         assert_eq!(std::fs::read_dir(lists.path()).unwrap().count(), 0);
+    }
+
+    /// A link at the name of the list never redirects the write, and the list is private.
+    #[test]
+    fn list_write_replaces_a_planted_link() {
+        let lists = tempfile::tempdir().unwrap();
+        let victim = lists.path().join("victim");
+        std::fs::write(&victim, "keep").unwrap();
+        let name = lists
+            .path()
+            .join(format!("phewr-marks-{}.txt", std::process::id()));
+        std::os::unix::fs::symlink(&victim, &name).unwrap();
+
+        let list = super::write_list(&[PathBuf::from("/photos/a.jpg")], lists.path()).unwrap();
+
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep");
+        assert_eq!(std::fs::read_to_string(&list).unwrap(), "/photos/a.jpg\n");
+        let mode = std::fs::symlink_metadata(&list)
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 
     #[test]

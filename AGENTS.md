@@ -330,8 +330,9 @@ decisions. Read the long form before you change the code that an item names.
   programs, a video cell keeps its large play icon, and Enter opens the mpv window with a note.
 - **Start ahead of Enter:** after a rest of 200 ms (`PRESTART_DELAY`) of the grid cursor on a
   video, an animation or a Live still, `video_handoff/prestart/` opens the player. Only the grid
-  rest prestarts (`rest_target`). The UI thread
-  runs no ffprobe for a prestart. A cursor move, an overlay, the mpv window and a wait of 10 s
+  rest prestarts (`rest_target`). The UI thread runs no ffprobe: a prestart and an open without
+  a prestart probe on a thread (`probe_done` in `video_handoff/`, 2026-12-07), and the player
+  view waits for the probe. A cursor move, an overlay, the mpv window and a wait of 10 s
   (`PRESTART_LIFETIME`) drop the player.
 - **Live Photos:** the folder scan hides the motion `.mov` of each Live still
   (`[gallery] live_photos`). The still loops its motion in the grid. Enter in the grid and each
@@ -355,7 +356,9 @@ decisions. Read the long form before you change the code that an item names.
   lists a folder that phewr cannot read, and `Enter` shows the read error. For this reason, a
   listing of the home folder triggers no macOS privacy prompt.
 - **One file argument:** `cli::start_paths` turns it into its folder and a cursor target. Every
-  file argument becomes an absolute path (`std::path::absolute`), and a symlink keeps its name. A hidden
+  file argument becomes an absolute path (`std::path::absolute`), and a symlink keeps its name.
+  The folder scan lists canonical paths, also for `.` (`read_folder`), because the path caches
+  key by path. A hidden
   file (a name that starts with `.`) stays a plain file list, because the folder scan leaves hidden
   files out. Several
   arguments stay a plain file list without folders and without Live pairs.

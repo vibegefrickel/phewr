@@ -124,6 +124,8 @@ pub(crate) struct App {
     pub(crate) mouse: MouseState,
     loaded_for_rect: Rect,
     fullscreen_decode: Option<fullscreen::FullscreenDecode>,
+    /// The fullscreen view waits for the running prefetch of its file, not for a second decode.
+    awaits_prefetch: bool,
 
     /// 1.0 for the fitted image.
     pub(crate) zoom: f64,
@@ -148,6 +150,9 @@ pub(crate) struct App {
     /// The terminal player that starts while the gallery cursor rests on a video.
     #[cfg(feature = "video")]
     pub(crate) video_prestart: crate::video_handoff::VideoPrestart,
+    /// The thread that probes the file of the player view before the player opens.
+    #[cfg(feature = "video")]
+    pub(crate) open_probe: Option<(PathBuf, mpsc::Receiver<bool>)>,
 
     shared_list: SharedImageList,
     known_len: usize,
@@ -163,6 +168,8 @@ pub(crate) struct App {
     shape_requested: bool,
 
     filter_rx: Option<mpsc::Receiver<Vec<usize>>>,
+    /// The pending filter runs the same query on a longer list: the cursor stays on its file.
+    filter_keeps_cursor: bool,
     filter_worker: crate::search::FilterWorker,
 
     thumb_jobs: thumbnails::ThumbnailJobs,
@@ -270,6 +277,7 @@ impl App {
             mouse: MouseState::default(),
             loaded_for_rect: Rect::default(),
             fullscreen_decode: None,
+            awaits_prefetch: false,
             zoom: 1.0,
             zoom_state: zoom::ZoomState::default(),
             #[cfg(feature = "video")]
@@ -286,6 +294,8 @@ impl App {
             clear_before_video: false,
             #[cfg(feature = "video")]
             video_prestart: crate::video_handoff::VideoPrestart::default(),
+            #[cfg(feature = "video")]
+            open_probe: None,
             shared_list,
             known_len: 0,
             scan_complete: false,
@@ -295,6 +305,7 @@ impl App {
             shape_requested: false,
             folder_prefetch: folder_prefetch::FolderPrefetch::default(),
             filter_rx: None,
+            filter_keeps_cursor: false,
             filter_worker: crate::search::FilterWorker::default(),
             thumb_jobs: thumbnails::ThumbnailJobs::new(),
             stale_image_ids: Vec::new(),
@@ -326,7 +337,13 @@ impl App {
     /// Open the help box. With a known terminal ground, the box covers the pictures and the
     /// pictures stay under the cells. Without it, Kitty draws them above the box, so they go.
     pub(crate) fn open_help(&mut self) -> io::Result<()> {
-        if tuilibr::frame::ground().is_none() {
+        // Before the first frame of a new video, the picture of the last view sits above the
+        // cells, and no frame can cover it.
+        #[cfg(feature = "video")]
+        let old_picture = self.mode == ViewMode::Video && self.clear_before_video;
+        #[cfg(not(feature = "video"))]
+        let old_picture = false;
+        if old_picture || tuilibr::frame::ground().is_none() {
             self.graphics_delete_all()?;
         }
         self.help_visible = true;
@@ -353,6 +370,10 @@ impl App {
     /// The prefetch counts, because only `Prefetcher::poll` starts its waiting jobs. A loop job
     /// counts too: a 10 ms poll shows the first loop of a cold grid about 140 ms sooner.
     pub(crate) fn has_pending_work(&self) -> bool {
+        #[cfg(feature = "video")]
+        let probes_for_the_player = self.open_probe.is_some();
+        #[cfg(not(feature = "video"))]
+        let probes_for_the_player = false;
         self.fullscreen_decode.is_some()
             || self.zoom_state.source_rx.is_some()
             || self.thumbnails_pending()
@@ -362,6 +383,7 @@ impl App {
             || !self.scan_complete
             || self.meta_pending()
             || self.grid_loops_pending()
+            || probes_for_the_player
     }
 
     /// Drop the shown image, the thumbnails and the prefetch after a new list or cell size.

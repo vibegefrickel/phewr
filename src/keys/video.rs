@@ -92,6 +92,8 @@ mod tests {
 
     #[test]
     fn l_and_h_step_and_home_end_jump() {
+        // The help deletes the pictures only without a terminal ground.
+        let _ground = tuilibr::frame::test_ground(None);
         let mut app = video_app();
         let decoder = with_player(&mut app);
 

@@ -273,6 +273,8 @@ fn help_popup_holds_player() {
     use crate::player::Player;
     use crate::test_support::video::{clip_info, fake_decoder, shared, video_app};
     use std::path::Path;
+    // The help deletes the pictures only without a terminal ground.
+    let _ground = tuilibr::frame::test_ground(None);
 
     let mut app = video_app();
     app.image_rect = Rect::new(0, 0, 100, 40);
@@ -326,6 +328,8 @@ fn help_popup_holds_player() {
 /// renders the grid again, and that write places the picture.
 #[test]
 fn help_popup_holds_late_thumbnails() {
+    // The help deletes the pictures only without a terminal ground.
+    let _ground = tuilibr::frame::test_ground(None);
     let mut app = app_with(&["a.jpg"]);
     app.scan_complete = true;
     app.gallery.zoom_rows = 4;

@@ -174,9 +174,30 @@ impl App {
         {
             self.loaded = Some(img);
             self.loaded_for_rect = self.image_rect;
+            self.fullscreen_decode = None;
+            self.awaits_prefetch = false;
         } else {
             self.loaded = None;
+            self.decode_current();
+        }
+    }
+
+    /// A running prefetch of the current file wins over a second decode of the same file, which
+    /// shares the cores with it.
+    fn decode_current(&mut self) {
+        self.awaits_prefetch = self.prefetcher.is_pending(self.current);
+        if !self.awaits_prefetch {
             self.start_fullscreen_decode(self.current, self.image_rect);
+        }
+    }
+
+    /// Take the prefetch results. The end of the prefetch that the view waits for draws again:
+    /// the image shows, or a failed prefetch starts the decode of the view.
+    pub(crate) fn poll_prefetch(&mut self) {
+        self.prefetcher.poll();
+        if self.awaits_prefetch && !self.prefetcher.is_pending(self.current) {
+            self.awaits_prefetch = false;
+            self.needs_render = true;
         }
     }
 
@@ -281,18 +302,21 @@ impl App {
             self.loaded = Some(img);
             self.error = None;
             self.loaded_for_rect = self.image_rect;
+            // A decode of the same file that started before the prefetch ended is no longer needed.
+            self.fullscreen_decode = None;
+            self.awaits_prefetch = false;
             return;
         }
 
         if self
             .fullscreen_decode
             .as_ref()
-            .is_some_and(|decode| decode.rect == self.image_rect)
+            .is_some_and(|decode| decode.index == self.current && decode.rect == self.image_rect)
         {
             return;
         }
 
-        self.start_fullscreen_decode(self.current, self.image_rect);
+        self.decode_current();
     }
 }
 
@@ -332,6 +356,53 @@ mod tests {
         app.current = 1;
         wait_until(|| app.poll_fullscreen());
         assert!(app.loaded.is_none());
+    }
+
+    /// Enter while the prefetch of the file still runs: the view waits for it and starts no second
+    /// decode. The end of the prefetch draws the image.
+    #[test]
+    fn enter_waits_for_the_running_prefetch() {
+        use crate::prefetch::tests::{gate_decodes, open_gate};
+
+        let dir = test_dir();
+        let mut app = app_with_files(dir.path(), &["a.png", "b.png"]);
+        app.image_rect = Rect::new(0, 0, 4, 4);
+        app.prefetcher.set_target_hint(app.image_rect, app.cell_px);
+        let gate = gate_decodes(&mut app.prefetcher);
+        let images = app.images.clone();
+        app.prefetcher.kick_gallery(0, &images, &|_| false);
+        assert!(app.prefetcher.is_pending(0));
+
+        app.enter_fullscreen_selected();
+        app.load_if_needed();
+        assert!(app.fullscreen_decode.is_none(), "no second decode");
+        assert!(app.awaits_prefetch);
+
+        open_gate(&gate.0);
+        app.needs_render = false;
+        wait_until(|| {
+            app.poll_prefetch();
+            app.needs_render
+        });
+        app.load_if_needed();
+        assert!(app.loaded.is_some());
+    }
+
+    /// The scan sort moves the open file to another index while its decode runs. A new decode
+    /// starts for the new index, so the view does not stay blank.
+    #[test]
+    fn decode_of_a_moved_file_starts_again() {
+        let dir = test_dir();
+        let mut app = app_with_files(dir.path(), &["a.png", "b.png"]);
+        app.image_rect = Rect::new(0, 0, 4, 4);
+        app.enter_fullscreen_selected();
+        app.load_if_needed();
+        app.current = 1;
+        app.load_if_needed();
+        assert_eq!(
+            app.fullscreen_decode.as_ref().map(|decode| decode.index),
+            Some(1)
+        );
     }
 
     #[test]

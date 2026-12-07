@@ -293,6 +293,8 @@ mod tests {
 
     #[test]
     fn info_help_quit_and_other_keys() {
+        // The help deletes the pictures only without a terminal ground.
+        let _ground = tuilibr::frame::test_ground(None);
         let mut app = gallery_app(2);
         let info = app.info_visible;
 
