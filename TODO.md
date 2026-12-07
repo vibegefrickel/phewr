@@ -8,6 +8,8 @@
 - Done: new test `file_changed_after_decode_is_not_parked`. The `std::path::absolute` call in `scanner/mod.rs` stays, because mpv and the status row also expect absolute paths.
 - Done: a parked picture that comes back keeps its decode stamp (`take_parked_stamped`).
 - Done: the help box covers the pictures when the terminal answered OSC 11 (`App::open_help`, `Placements::cover`). Without the answer, it deletes them as before. AGENTS.md and `docs/gotchas.md` hold the rule.
+- Done: `cargo update` (serde_json 1.0.157 for RUSTSEC-2026-0649, getrandom, memchr, r-efi, signal-hook-registry). The cover test uses `frame::test_ground`.
+- Open (known limit): the fullscreen picture sends its pixels again when the help opens, because it does not go through `Placements` (native size, one-side fill, no byte cap).
 - Open (user): try the help box by hand in Ghostty over the grid, a fullscreen picture, a playing clip and a running slideshow.
 - Open (agent): `save_into` reads the disk cache key after the decode, so a half-copied file can go into the disk cache under the key of the full file. This problem existed before this session.
 - Open (agent): no test covers a file that changes during the decode. A test needs a gate in `decode_thumbnail`.
